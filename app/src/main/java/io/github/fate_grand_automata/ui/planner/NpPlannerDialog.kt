@@ -1,0 +1,231 @@
+package io.github.fate_grand_automata.ui.planner
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.Reader
+
+private fun readBounded(reader: Reader, limit: Int): String = reader.use {
+    val out = StringBuilder()
+    val buffer = CharArray(8192)
+    while (true) {
+        val n = it.read(buffer)
+        if (n < 0) break
+        require(out.length + n <= limit) { "ファイルサイズ上限超過" }
+        out.append(buffer, 0, n)
+    }
+    out.toString().removePrefix("\uFEFF")
+}
+
+@Composable
+fun NpPlannerDialog(onDismiss: () -> Unit) {
+    var page by remember { mutableStateOf(0) }
+    when (page) {
+        1 -> PlannerNpPage { page = 0 }
+        2 -> PlannerDamagePage { page = 0 }
+        3 -> PlannerPartyPage { page = 0 }
+        4 -> PlannerAtlasPage { page = 0 }
+        else -> AlertDialog(onDismissRequest = onDismiss, title = { Text("周回編成プランナー（試作）") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("オフライン計算・公開JSON参照。実際の撃破は保証しません。")
+                Button(onClick = { page = 1 }) { Text("NP収支計算") }
+                Button(onClick = { page = 2 }) { Text("宝具ダメージ試算") }
+                Button(onClick = { page = 3 }) { Text("所持データから編成候補を計算") }
+                Button(onClick = { page = 4 }) { Text("Atlas Academy 公開データ参照") }
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } })
+    }
+}
+
+@Composable
+private fun PlannerNpPage(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("local_np_planner_v1", Context.MODE_PRIVATE) }
+    val keys = listOf("name", "initial", "self", "append", "target")
+    var fields by remember { mutableStateOf(List(15) { i -> prefs.getString((i/5).toString()+"_"+keys[i%5],"").orEmpty() }) }
+    var result by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest=onDismiss,title={Text("NP収支計算")},text={
+        Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("前衛3騎、各1回の宝具。支援NPは自身を含む任意の前衛に1回付与可能な値のみ。交代・回収・火力は未対応。")
+            fields.forEachIndexed { i,v ->
+                OutlinedTextField(v,{next -> fields=fields.toMutableList().also { it[i]=next }; result=""},singleLine=true,
+                    label={Text("前衛 "+(i/5+1)+" "+listOf("名前","礼装NP","自己NP","装填NP","単体支援NP")[i%5])},modifier=Modifier.fillMaxWidth())
+            }
+            Button(onClick={
+                result = runCatching {
+                    val input = List(3) { i -> val j=i*5; NpInput(fields[j].trim(),fields[j+1].toInt(),fields[j+2].toInt(),fields[j+3].toInt(),fields[j+4].toInt()) }
+                    val r=NpCheck.calculate(input)
+                    val editor=prefs.edit()
+                    fields.forEachIndexed { i,v -> editor.putString((i/5).toString()+"_"+keys[i%5],v) }
+                    editor.apply()
+                    (if(r.feasible) "NP成立（入力条件付き）" else "NP不足") + "\n" +
+                        r.totals.mapIndexed { i,n -> input[i].name+": "+n+"%" }.joinToString("\n") + "\n" +
+                        r.targets.mapIndexedNotNull { i,t -> t?.let { input[i].name+" → "+input[it].name } }.joinToString("\n")
+                }.getOrElse { "異なる3騎の名前と0〜100のNPを入力してください。" }
+            }) { Text("計算・保存") }
+            Text(result)
+        }
+    },confirmButton={TextButton(onClick=onDismiss){Text("戻る")}})
+}
+
+@Composable
+private fun PlannerDamagePage(onDismiss: () -> Unit) {
+    val context=LocalContext.current
+    val prefs=remember(context){context.getSharedPreferences("local_np_damage_v3",Context.MODE_PRIVATE)}
+    val labels=listOf("ATK（フォウ・礼装込み）","宝具倍率（%）","クラス攻撃補正（倍率）","クラス相性（倍率）","天地人（倍率）","カード性能アップ（%）","攻撃力アップ（%）","敵防御アップ（%）","宝具威力アップ（%）","威力アップ（%）","特殊耐性（%）","宝具内蔵特攻（倍率）","固定ダメージ","敵HP")
+    var fields by remember { mutableStateOf(List(labels.size){i->prefs.getString("f"+i,"").orEmpty()}) }
+    var card by remember { mutableStateOf(runCatching { NpCard.valueOf(prefs.getString("card","ARTS").orEmpty()) }.getOrDefault(NpCard.ARTS)) }
+    var result by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest=onDismiss,title={Text("宝具ダメージ試算")},text={
+        Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("効果なしは0、倍率なしは1。未確認値を推測せず入力してください。敵の特殊ギミックは未対応。")
+            Row { NpCard.entries.forEach { c-> TextButton(onClick={card=c;result=""}){Text(if(c==card) "● "+c.name else c.name)} } }
+            fields.forEachIndexed {i,v -> OutlinedTextField(v,{next-> fields=fields.toMutableList().also{it[i]=next};result=""},label={Text(labels[i])},singleLine=true,modifier=Modifier.fillMaxWidth())}
+            Button(onClick={
+                result=runCatching {
+                    val f=fields
+                    val r=NpDamage.calculate(DamageInput(f[0].toInt(),f[1].toDouble(),card,f[2].toDouble(),f[3].toDouble(),f[4].toDouble(),f[5].toDouble(),f[6].toDouble(),f[7].toDouble(),f[8].toDouble(),f[9].toDouble(),f[10].toDouble(),f[11].toDouble(),f[12].toInt(),f[13].toInt()))
+                    val editor=prefs.edit().putString("card",card.name)
+                    fields.forEachIndexed{i,v->editor.putString("f"+i,v)}
+                    editor.apply()
+                    "最低："+r.low+" / 基準："+r.nominal+" / 最大："+r.high+"\nHPとの差："+r.estimatedMargin+"（試算・撃破保証なし）"
+                }.getOrElse{"全項目に有効な数値を入力してください。"}
+            }){Text("試算・保存")}
+            Text(result)
+        }
+    },confirmButton={TextButton(onClick=onDismiss){Text("戻る")}})
+}
+
+@Composable
+private fun PlannerPartyPage(onDismiss: () -> Unit) {
+    val context=LocalContext.current
+    val prefs=remember(context){context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE)}
+    val scope=rememberCoroutineScope()
+    var roster by remember {mutableStateOf(prefs.getString("roster","").orEmpty())}
+    var ce by remember {mutableStateOf(prefs.getString("ce","").orEmpty())}
+    var quest by remember {mutableStateOf(prefs.getString("quest","").orEmpty())}
+    var result by remember {mutableStateOf<SearchResult?>(null)}
+    var message by remember {mutableStateOf("")}
+    var busy by remember {mutableStateOf(false)}
+    var isQuest by remember {mutableStateOf(false)}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null){
+            busy=true; result=null; message=""
+            val q=isQuest
+            scope.launch {
+                try {
+                    val raw=withContext(Dispatchers.IO){readBounded(requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8),if(q)12_000_000 else 100_000)}
+                    if(q){
+                        val parsed=withContext(Dispatchers.Default){AtlasImport.quest(raw)}
+                        roster=PlannerText.clearDamage(roster); quest=parsed.text; message=parsed.warnings.joinToString("\n")
+                    }else{
+                        val b=PlannerBundleText.parse(raw); roster=b.roster; ce=b.ce; quest=b.quest
+                    }
+                }catch(e:CancellationException){throw e}catch(e:Exception){message="取込エラー："+e.message.orEmpty()}finally{busy=false}
+            }
+        }
+    }
+    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("編成候補（試作）")},text={
+        Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("前衛3騎・各1回の全体宝具・交代なし。NP未確認は0。火力未確認は撃破保証なし。")
+            Text("1行1騎：名前|Lv|宝具Lv|スキル1/2/3|自己NP|魔力装填|単体付与NP|W1最低火力|W2最低火力|W3最低火力。未確認は ?。")
+            OutlinedTextField(roster,{roster=it;result=null},enabled=!busy,label={Text("所持アタッカー（3〜40騎）")},modifier=Modifier.fillMaxWidth(),minLines=3)
+            Text("1行1種：礼装名（凸状態別）|初期NP|所持枚数")
+            OutlinedTextField(ce,{if(ce!=it)roster=PlannerText.clearDamage(roster);ce=it;result=null},enabled=!busy,label={Text("所持礼装")},modifier=Modifier.fillMaxWidth(),minLines=2)
+            Text("クエスト名、次の3行はWave別敵HPをカンマ区切り。礼装・クエスト変更時は火力下限を消去します。")
+            OutlinedTextField(quest,{if(quest!=it)roster=PlannerText.clearDamage(roster);quest=it;result=null},enabled=!busy,label={Text("クエスト")},modifier=Modifier.fillMaxWidth(),minLines=4)
+            Button(enabled=!busy,onClick={isQuest=false;picker.launch(arrayOf("*/*"))}){Text("所持データファイルを読込")}
+            Button(enabled=!busy,onClick={isQuest=true;picker.launch(arrayOf("*/*"))}){Text("Atlas クエストJSONを読込")}
+            Button(enabled=!busy,onClick={
+                val r=roster;val c=ce;val q=quest;busy=true;message="";result=null
+                scope.launch{
+                    try{
+                        result=withContext(Dispatchers.Default){PartySearch.search(PlannerText.roster(r),PlannerText.ce(c),PlannerText.quest(q))}
+                        prefs.edit().putString("roster",r).putString("ce",c).putString("quest",q).apply()
+                    }catch(e:CancellationException){throw e}catch(e:Exception){message="入力エラー："+e.message.orEmpty()}finally{busy=false}
+                }
+            }){Text(if(busy)"計算中" else "候補を計算・保存")}
+            Text(message)
+            result?.let{r->
+                Text("探索："+r.examined+"件"+(if(r.truncated)"（上限到達）" else ""))
+                if(r.options.isEmpty())Text("候補なし")
+                r.options.forEachIndexed{i,p->
+                    Text("候補 "+(i+1)+" / 火力未確認 "+p.unknownDamage+" Wave")
+                    p.attackers.forEachIndexed{j,a->Text("W"+(j+1)+" "+a.name+" / "+p.ces[j].name+" / NP "+p.np.totals[j]+"%")}
+                    p.np.targets.forEachIndexed{j,t->if(t!=null)Text("単体NP："+p.attackers[j].name+" → "+p.attackers[t].name)}
+                }
+            }
+        }
+    },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})
+}
+
+@Composable
+private fun PlannerAtlasPage(onDismiss: () -> Unit) {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var mode by remember {mutableStateOf(0)}
+    var busy by remember {mutableStateOf(false)}
+    var message by remember {mutableStateOf("")}
+    var entries by remember {mutableStateOf(emptyList<AtlasImport.Entry>())}
+    var detail by remember {mutableStateOf<AtlasSkillImport.Reference?>(null)}
+    var filter by remember {mutableStateOf("")}
+    var id by remember {mutableStateOf("")}
+    var sl by remember {mutableStateOf("10")}
+    var nl by remember {mutableStateOf("1")}
+    fun open(url:String){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{message="ブラウザを開けません。"}}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null){
+            val m=mode;val skill=sl.toIntOrNull();val np=nl.toIntOrNull();busy=true;message="";entries=emptyList();detail=null
+            scope.launch{
+                try{
+                    val raw=withContext(Dispatchers.IO){readBounded(requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8),12_000_000)}
+                    if(m==2)detail=withContext(Dispatchers.Default){AtlasSkillImport.parse(raw,requireNotNull(skill),requireNotNull(np))}
+                    else entries=withContext(Dispatchers.Default){AtlasImport.catalog(raw,m==1)}
+                    message="公開参照データ読込済（所持・強化状態未照合）"
+                }catch(e:CancellationException){throw e}catch(e:Exception){message="読込失敗："+e.message.orEmpty()}finally{busy=false}
+            }
+        }
+    }
+    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("Atlas Academy 公開データ")},text={
+        Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("ブラウザでJSONを保存後、ファイルを読み込みます。アプリに通信権限は追加していません。")
+            Button(enabled=!busy,onClick={open(AtlasImport.SERVANTS)}){Text("サーヴァントJSONを開く")}
+            Button(enabled=!busy,onClick={open(AtlasImport.EQUIPMENT)}){Text("礼装JSONを開く")}
+            Button(enabled=!busy,onClick={mode=0;picker.launch(arrayOf("*/*"))}){Text("サーヴァントJSON読込")}
+            Button(enabled=!busy,onClick={mode=1;picker.launch(arrayOf("*/*"))}){Text("礼装JSON読込")}
+            OutlinedTextField(id,{id=it},label={Text("詳細用ID／図鑑番号")},singleLine=true,enabled=!busy)
+            Button(enabled=!busy&&(id.toLongOrNull()?:0)>0,onClick={open("https://api.atlasacademy.io/nice/JP/servant/"+id.toLong())}){Text("詳細JSONを開く")}
+            OutlinedTextField(sl,{sl=it},label={Text("スキルLv 1〜10")},singleLine=true,enabled=!busy)
+            OutlinedTextField(nl,{nl=it},label={Text("宝具Lv 1〜5")},singleLine=true,enabled=!busy)
+            Button(enabled=!busy,onClick={mode=2;picker.launch(arrayOf("*/*"))}){Text("詳細JSON読込")}
+            Text(message)
+            OutlinedTextField(filter,{filter=it},label={Text("名前・クラス・図鑑番号")},singleLine=true)
+            val filtered=entries.filter{it.name.contains(filter,true)||it.category.contains(filter,true)||it.number.toString()==filter}
+            Text("該当 "+filtered.size+"件（最大30件表示）")
+            filtered.take(30).forEach{Text("No."+it.number+" "+it.name+" / "+it.category+" / ★"+it.rarity+" / ATK "+(it.maxAtk?:"不明"))}
+            detail?.let{d->Text(d.servant);d.entries.take(150).forEach{Text(it)}}
+        }
+    },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})
+}
