@@ -75,9 +75,10 @@ fun RepeatPlannerPage(onDismiss:()->Unit) {
     val prefs=remember(context){context.getSharedPreferences("local_repeat_planner_v1",Context.MODE_PRIVATE)}
     val questPrefs=remember(context){context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE)}
     var actors by remember{mutableStateOf(prefs.getString("actors","").orEmpty())}
-    var turns by remember{mutableStateOf(prefs.getString("turns","").orEmpty())}
+    val masterPrefs=remember(context){context.getSharedPreferences("local_master_uniform_v1",Context.MODE_PRIVATE)}
     var quest by remember{mutableStateOf(questPrefs.getString("quest","").orEmpty())}
-    var masterLevel by remember{mutableStateOf(prefs.getString("master","1").orEmpty())}
+    var masterLevel by remember{mutableStateOf(masterPrefs.getString("level","1").orEmpty())}
+    var turns by remember{mutableStateOf(if(prefs.getString("quest",null)==quest && prefs.getString("master",null)==masterLevel) prefs.getString("turns","").orEmpty() else "")}
     var result by remember{mutableStateOf("")}
     val attack=runCatching{ChaldeaUniform.attackUp(masterLevel.toInt())}.getOrNull()
     AlertDialog(onDismissRequest=onDismiss,title={Text("宝具連射・支援役の編成試算")},text={
@@ -97,7 +98,8 @@ fun RepeatPlannerPage(onDismiss:()->Unit) {
                     val q=PlannerText.quest(quest)
                     val rows=RepeatNpPlanner.turns(turns)
                     val plans=RepeatNpPlanner.search(a,q,rows)
-                    prefs.edit().putString("actors",actors).putString("turns",turns).putString("master",masterLevel).apply()
+                    prefs.edit().putString("actors",actors).putString("turns",turns).putString("master",masterLevel).putString("quest",quest).apply()
+                    masterPrefs.edit().putString("level",masterLevel).apply()
                     if(plans.isEmpty())"入力条件で成立する候補なし" else plans.mapIndexed{i,p->
                         "候補 "+(i+1)+"："+p.attackers.mapIndexed{w,x->"W"+(w+1)+" "+a[x].name+"（NP "+p.npBefore[w]+"%）"}.joinToString(" → ")+
                             "\n瞬間強化："+(p.masterWave?.let{"W"+(it+1)}?:"不要")+" / 最小火力余裕 "+p.minMargin

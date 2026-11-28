@@ -102,19 +102,26 @@ private fun PlannerDamagePage(onDismiss: () -> Unit) {
     var fields by remember { mutableStateOf(List(labels.size){i->prefs.getString("f"+i,"").orEmpty()}) }
     var card by remember { mutableStateOf(runCatching { NpCard.valueOf(prefs.getString("card","ARTS").orEmpty()) }.getOrDefault(NpCard.ARTS)) }
     var result by remember { mutableStateOf("") }
+    val masterPrefs=remember(context){context.getSharedPreferences("local_master_uniform_v1",Context.MODE_PRIVATE)}
+    var masterLevel by remember{mutableStateOf(masterPrefs.getString("level","1").orEmpty())}
     AlertDialog(onDismissRequest=onDismiss,title={Text("宝具ダメージ試算")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("効果なしは0、倍率なしは1。未確認値を推測せず入力してください。敵の特殊ギミックは未対応。")
+            OutlinedTextField(masterLevel,{masterLevel=it;result=""},label={Text("魔術礼装・カルデア Lv（未確認時は1）")},singleLine=true)
+            Text("下の攻撃力アップ欄には瞬間強化を含めないでください。通常火力と瞬間強化込みの火力を比較します。")
             Row { NpCard.entries.forEach { c-> TextButton(onClick={card=c;result=""}){Text(if(c==card) "● "+c.name else c.name)} } }
             fields.forEachIndexed {i,v -> OutlinedTextField(v,{next-> fields=fields.toMutableList().also{it[i]=next};result=""},label={Text(labels[i])},singleLine=true,modifier=Modifier.fillMaxWidth())}
             Button(onClick={
                 result=runCatching {
                     val f=fields
-                    val r=NpDamage.calculate(DamageInput(f[0].toInt(),f[1].toDouble(),card,f[2].toDouble(),f[3].toDouble(),f[4].toDouble(),f[5].toDouble(),f[6].toDouble(),f[7].toDouble(),f[8].toDouble(),f[9].toDouble(),f[10].toDouble(),f[11].toDouble(),f[12].toInt(),f[13].toInt()))
+                    val input=DamageInput(f[0].toInt(),f[1].toDouble(),card,f[2].toDouble(),f[3].toDouble(),f[4].toDouble(),f[5].toDouble(),f[6].toDouble(),f[7].toDouble(),f[8].toDouble(),f[9].toDouble(),f[10].toDouble(),f[11].toDouble(),f[12].toInt(),f[13].toInt())
+                    val r=NpDamage.calculate(input)
+                    val boosted=ChaldeaUniform.withInstantEnhancement(input,masterLevel.toInt())
+                    masterPrefs.edit().putString("level",masterLevel).apply()
                     val editor=prefs.edit().putString("card",card.name)
                     fields.forEachIndexed{i,v->editor.putString("f"+i,v)}
                     editor.apply()
-                    "最低："+r.low+" / 基準："+r.nominal+" / 最大："+r.high+"\nHPとの差："+r.estimatedMargin+"（試算・撃破保証なし）"
+                    "最低："+r.low+" / 基準："+r.nominal+" / 最大："+r.high+"\nHPとの差："+r.estimatedMargin+"\n瞬間強化込み最低："+boosted.low+" / HPとの差："+boosted.estimatedMargin+"（試算・撃破保証なし）"
                 }.getOrElse{"全項目に有効な数値を入力してください。"}
             }){Text("試算・保存")}
             Text(result)

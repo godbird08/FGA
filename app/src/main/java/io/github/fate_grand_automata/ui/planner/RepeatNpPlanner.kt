@@ -10,6 +10,8 @@ object ChaldeaUniform {
         require(level in 1..10)
         return if(level==10) 50 else 28+2*level
     }
+    fun withInstantEnhancement(input:DamageInput,level:Int):DamageEstimate =
+        NpDamage.calculate(input.copy(attackBuff=input.attackBuff+attackUp(level)))
 }
 data class RepeatActor(val name:String,val initial:Int,val cap:Int,val allEnemyNp:Boolean) {
     init { require(name.isNotBlank() && cap in listOf(100,200,300) && initial in 0..cap) }

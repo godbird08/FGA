@@ -10,6 +10,10 @@ class PlannerExtensionsTest {
         assertEquals(listOf(30,32,34,36,38,40,42,44,46,50),(1..10).map{ChaldeaUniform.attackUp(it)})
         assertFails{ChaldeaUniform.attackUp(0)}
     }
+    @Test fun instantEnhancementAddsAttackBuff() {
+        val x=DamageInput(10000,600.0,NpCard.BUSTER,1.0,1.5,1.0,0.0,20.0,0.0,0.0,0.0,0.0,1.0,0,20000)
+        assertEquals(NpDamage.calculate(x.copy(attackBuff=70.0)),ChaldeaUniform.withInstantEnhancement(x,10))
+    }
     @Test fun repeatWithOneSupportAndMasterBuff() {
         val a=listOf(RepeatActor("A",100,100,true),RepeatActor("B",0,100,false),RepeatActor("C",0,100,true))
         val q=QuestWaves("test",listOf(listOf(100,100),listOf(100,100),listOf(200)))
