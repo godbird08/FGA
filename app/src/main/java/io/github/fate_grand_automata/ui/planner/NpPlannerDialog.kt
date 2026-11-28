@@ -141,7 +141,10 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
                         val parsed=withContext(Dispatchers.Default){AtlasImport.quest(raw)}
                         roster=PlannerText.clearDamage(roster); quest=parsed.text; message=parsed.warnings.joinToString("\n")
                     }else{
-                        val b=PlannerBundleText.parse(raw); roster=b.roster; ce=b.ce; quest=b.quest
+                        val b=PlannerBundleText.parse(raw)
+                        roster=b.roster; ce=b.ce; quest=b.quest
+                        prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).apply()
+                        message="所持データを端末に保存しました。"
                     }
                 }catch(e:CancellationException){throw e}catch(e:Exception){message="取込エラー："+e.message.orEmpty()}finally{busy=false}
             }
@@ -158,6 +161,13 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
             OutlinedTextField(quest,{if(quest!=it)roster=PlannerText.clearDamage(roster);quest=it;result=null},enabled=!busy,label={Text("クエスト")},modifier=Modifier.fillMaxWidth(),minLines=4)
             Button(enabled=!busy,onClick={isQuest=false;picker.launch(arrayOf("*/*"))}){Text("所持データファイルを読込")}
             Button(enabled=!busy,onClick={isQuest=true;picker.launch(arrayOf("*/*"))}){Text("Atlas クエストJSONを読込")}
+            Button(enabled=!busy,onClick={
+                message=runCatching{
+                    PlannerBundleText.parse("[roster]\n"+roster+"\n[ce]\n"+ce+"\n[quest]\n"+quest)
+                    prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).apply()
+                    "端末に保存しました。"
+                }.getOrElse{"入力エラー："+it.message.orEmpty()}
+            }){Text("所持データを保存")}
             Button(enabled=!busy,onClick={
                 val r=roster;val c=ce;val q=quest;busy=true;message="";result=null
                 scope.launch{
@@ -197,10 +207,11 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
     var detailRaw by remember {mutableStateOf("")}
     var selectedIds by remember {mutableStateOf("")}
     var chargeSummary by remember {mutableStateOf("")}
+    var chargeReference by remember {mutableStateOf<ChargeReference?>(null)}
     fun open(url:String){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{message="ブラウザを開けません。"}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
-            val m=mode;val skill=sl;val np=nl.toIntOrNull();busy=true;message="";entries=emptyList();detail=null;detailRaw="";chargeSummary=""
+            val m=mode;val skill=sl;val np=nl.toIntOrNull();busy=true;message="";entries=emptyList();detail=null;detailRaw="";chargeSummary="";chargeReference=null;selectedIds=""
             scope.launch{
                 try{
                     val raw=withContext(Dispatchers.IO){readBounded(requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8),12_000_000)}
@@ -220,7 +231,7 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
             Button(enabled=!busy,onClick={mode=1;picker.launch(arrayOf("*/*"))}){Text("礼装JSON読込")}
             OutlinedTextField(id,{id=it},label={Text("詳細用ID／図鑑番号")},singleLine=true,enabled=!busy)
             Button(enabled=!busy&&(id.toLongOrNull()?:0)>0,onClick={open("https://api.atlasacademy.io/nice/JP/servant/"+id.toLong())}){Text("詳細JSONを開く")}
-            OutlinedTextField(sl,{sl=it;chargeSummary="";detail=null},label={Text("スキルLv（例：9/9/6）")},singleLine=true,enabled=!busy)
+            OutlinedTextField(sl,{sl=it;chargeSummary="";chargeReference=null;detail=null},label={Text("スキルLv（例：9/9/6）")},singleLine=true,enabled=!busy)
             OutlinedTextField(nl,{nl=it},label={Text("宝具Lv 1〜5")},singleLine=true,enabled=!busy)
             Button(enabled=!busy,onClick={mode=2;picker.launch(arrayOf("*/*"))}){Text("詳細JSON読込")}
             Text(message)
@@ -230,14 +241,29 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
             filtered.take(30).forEach{Text("No."+it.number+" "+it.name+" / "+it.category+" / ★"+it.rarity+" / ATK "+(it.maxAtk?:"不明"))}
             if(detailRaw.isNotEmpty()){
                 Text("強化済みのスキルIDを下の公開データとゲーム画面で照合し、3つ指定してください。未対応効果は集計から除外します。")
-                OutlinedTextField(selectedIds,{selectedIds=it;chargeSummary=""},label={Text("スキル1/2/3のID（/区切り）")},singleLine=true,enabled=!busy)
+                OutlinedTextField(selectedIds,{selectedIds=it;chargeSummary="";chargeReference=null},label={Text("スキル1/2/3のID（/区切り）")},singleLine=true,enabled=!busy)
                 Button(enabled=!busy,onClick={
+                    chargeReference=null
                     chargeSummary=runCatching{
                         val r=AtlasChargeReference.inspect(detailRaw,AtlasSkillImport.parseLevels(sl),selectedIds.split('/').map{it.trim().toLong()})
+                        chargeReference=r
                         "自己NP "+r.self+"% / 全体NP "+r.party+"% / 単体NP "+(r.target?.let{"$it%"}?:"複数あり・要確認")+"\n参考値・強化状態と実戦条件の確認が必要\n"+r.omitted.joinToString("\n")
                     }.getOrElse{"集計エラー："+it.message.orEmpty()}
                 }){Text("選択したスキルのNPを集計")}
                 Text(chargeSummary)
+                val confirmedRef=chargeReference
+                if(confirmedRef != null && confirmedRef.canTransfer){
+                    Text("ゲーム内の強化状態・対象を照合済みの場合のみ反映してください。同名かつ同スキルLvの所持データが必要です。魔力装填は変更しません。")
+                    Button(enabled=!busy,onClick={
+                        chargeSummary=runCatching{
+                            val prefs=context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE)
+                            val current=prefs.getString("roster","").orEmpty()
+                            val updated=PlannerText.applyChargeReference(current,confirmedRef)
+                            check(prefs.edit().putString("roster",updated).commit()){"端末内保存失敗"}
+                            "所持データに反映しました。編成候補画面で再計算してください。"
+                        }.getOrElse{"反映できません："+it.message.orEmpty()}
+                    }){Text("確認済みNPを所持データに反映")}
+                }
             }
             detail?.let{d->Text(d.servant);d.entries.take(150).forEach{Text(it)}}
         }

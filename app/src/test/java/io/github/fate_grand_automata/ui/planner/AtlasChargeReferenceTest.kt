@@ -21,11 +21,25 @@ class AtlasChargeReferenceTest {
         assertEquals(0,AtlasChargeReference.inspect(fixture,listOf(1,1,1),listOf(99L,12L,13L)).self)
         assertFails { AtlasChargeReference.inspect(fixture,listOf(1,1,1),listOf(12L,11L,13L)) }
     }
+    @Test fun transferRequiresMatchingNameAndLevels() {
+        val ref=AtlasChargeReference.inspect(fixture,listOf(2,1,1),listOf(11L,12L,13L))
+        assertTrue(ref.canTransfer)
+        val input="架空|90|1|2/1/1|?|10|?|10|20|30\n別人|90|1|1/1/1|0|0|0|1|2|3"
+        val result=PlannerText.roster(PlannerText.applyChargeReference(input,ref))
+        assertEquals(30,result[0].self)
+        assertEquals(10,result[0].append)
+        assertEquals(50,result[0].target)
+        assertEquals(20,result[0].party)
+        assertTrue(result.all { it.lowerDamage.all { x -> x == null } })
+        assertFails { PlannerText.applyChargeReference(input.replace("2/1/1","1/1/1"),ref) }
+        assertFails { PlannerText.applyChargeReference(input.replace("架空","違う"),ref) }
+    }
     @Test fun uncertainEffectsAreNotCounted() {
         val r=AtlasChargeReference.inspect(fixture.replace("\"Rate\":1000","\"Rate\":500"),listOf(2,1,1),listOf(11L,12L,13L))
         assertEquals(0,r.self)
         assertEquals(0,r.party)
         assertEquals(0,r.target)
         assertEquals(3,r.omitted.size)
+        assertTrue(!r.canTransfer)
     }
 }

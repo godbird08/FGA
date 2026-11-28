@@ -65,6 +65,27 @@ object PlannerText {
     }
     fun roster(text: String) = rows(text).map { line -> val f = line.split('|').map { it.trim() }; require(f.size in 10..11) { "所持アタッカーの列数: $line" }
         OwnedAttacker(f[0], f[1].toInt(), f[2].toInt(), f[3], maybe(f[4]),maybe(f[5]),maybe(f[6]),f.subList(7,10).map(::maybe),f.getOrNull(10)?.let(::maybe)) }
+    /** Apply an explicitly selected skill reference to a single exact-name roster entry.
+     * No ownership or skill upgrade inference; invalidate existing cross-party damage assumptions. */
+    fun applyChargeReference(text: String, ref: ChargeReference): String {
+        require(ref.canTransfer) { "未対応効果・複数対象・範囲外の値があります" }
+        val owned = roster(text)
+        val matches = owned.filter { it.name == ref.name }
+        require(matches.size == 1) { "同じ名前の所持データが1件必要です" }
+        require(matches.single().skills == ref.levels.joinToString("/")) { "所持データとスキルLvが一致しません" }
+        return clearDamage(text).lineSequence().joinToString("\n") { line ->
+            if (line.isBlank() || line.trimStart().startsWith('#')) line else {
+                val f = line.split('|').map { it.trim() }.toMutableList()
+                if (f.first() != ref.name) line else {
+                    require(f.size in 10..11)
+                    f[4] = ref.self.toString()
+                    f[6] = requireNotNull(ref.target).toString()
+                    if (f.size == 10) f.add(ref.party.toString()) else f[10] = ref.party.toString()
+                    f.joinToString("|")
+                }
+            }
+        }.also { roster(it) }
+    }
     fun ce(text: String) = rows(text).map { line -> val f = fields(line,3); OwnedCe(f[0],f[1].toInt(),f[2].toInt()) }
     fun quest(text: String): QuestWaves {
         val r = rows(text); require(r.size == 4) { "クエスト名と3 Waveが必要" }
