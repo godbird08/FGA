@@ -30,6 +30,8 @@ fun BondPlanningPage(onDismiss:()->Unit) {
     var ce by remember{mutableStateOf(prefs.getString("ce",null)?:runCatching{
         PlannerText.ce(source.getString("ce","").orEmpty()).joinToString("\n"){it.name+"||0"}
     }.getOrDefault(""))}
+    var eventName by remember{mutableStateOf(prefs.getString("event_name","").orEmpty())}
+    var eventMode by remember{mutableStateOf(false)}
     var bonusFirst by remember{mutableStateOf(prefs.getBoolean("bonus_first",false))}
     var busy by remember{mutableStateOf(false)}
     var result by remember{mutableStateOf("")}
@@ -40,41 +42,45 @@ fun BondPlanningPage(onDismiss:()->Unit) {
             OutlinedTextField(total,{total=it;result=""},label={Text("編成コスト上限")},enabled=!busy,singleLine=true)
             Text("名前|コスト|育成優先度（0〜100）。前衛候補と後衛に入れたい騎を登録。空欄は確認して入力。")
             OutlinedTextField(members,{members=it;result=""},enabled=!busy,label={Text("サーヴァント")},modifier=Modifier.fillMaxWidth(),minLines=3)
-            Text("名前|コスト|絆ボーナス%（凸状態別）。所持礼装と同じ名前を使用。枚数は所持データから取得。")
+            TextButton(enabled=!busy,onClick={eventMode=!eventMode;result=""}){Text(if(eventMode)"イベント報酬優先：ON" else "イベント報酬優先：OFF")}
+            if(eventMode)OutlinedTextField(eventName,{eventName=it;result=""},label={Text("イベント名・対象素材1種")},enabled=!busy,singleLine=true)
+            Text("名前|コスト|絆ボーナス%|イベント素材1枠の加算数（任意、凸状態別）。所持礼装と同じ名前を使用。枚数は所持データから取得。イベント変更時は加算値を再確認。")
             OutlinedTextField(ce,{ce=it;result=""},enabled=!busy,label={Text("礼装")},modifier=Modifier.fillMaxWidth(),minLines=3)
             TextButton(enabled=!busy,onClick={bonusFirst=!bonusFirst;result=""}){Text(if(bonusFirst)"優先：絆ボーナス" else "優先：育成したい騎")}
             Button(enabled=!busy,onClick={
-                val t=total;val m=members;val e=ce;val b=bonusFirst
+                val t=total;val m=members;val e=ce;val b=bonusFirst;val ev=eventMode;val en=eventName
                 busy=true;result=""
                 scope.launch{
                     try{
                         result=withContext(Dispatchers.Default){
                             val cap=t.toInt();require(cap in 1..200)
+                            require(!ev||en.isNotBlank()){"イベント名と素材を指定してください"}
                             val owned=PlannerText.roster(source.getString("roster","").orEmpty())
                             val equips=PlannerText.ce(source.getString("ce","").orEmpty())
                             val quest=PlannerText.quest(source.getString("quest","").orEmpty())
                             val bm=BondPlanning.members(m);val be=BondPlanning.equipment(e,equips)
                             require(bm.map{it.name}.distinct().size==bm.size && be.map{it.name}.distinct().size==be.size)
                             require(owned.all{a->bm.any{it.name==a.name}} && equips.all{a->be.any{it.name==a.name}}){"前衛候補すべてのコストを登録してください"}
-                            val search=PartySearch.search(owned,equips,quest)
+                            val drops=if(ev)be.associate{it.name to it.eventDrop} else emptyMap()
+                            val search=PartySearch.search(owned,equips,quest,eventDrops=drops)
                             val plans=search.options.mapNotNull{p->
                                 val cost=p.attackers.sumOf{a->bm.first{it.name==a.name}.cost}+p.ces.sumOf{a->be.first{it.name==a.name}.cost}
-                                if(cost>cap)null else BondPlanning.rear(p.attackers.map{it.name}.toSet(),p.ces.groupingBy{it.name}.eachCount(),bm,be,cap-cost,preferBondBonus=b)?.let{Triple(p,it,cost)}
-                            }.sortedWith(compareBy<Triple<PartyOption,BondRear,Int>>{it.first.unknownDamage}.thenByDescending{if(b)it.second.bonus else it.second.priority}.thenByDescending{if(b)it.second.priority else it.second.bonus})
+                                if(cost>cap)null else BondPlanning.rear(p.attackers.map{it.name}.toSet(),p.ces.groupingBy{it.name}.eachCount(),bm,be,cap-cost,preferBondBonus=b,preferEvent=ev)?.let{Triple(p,it,cost)}
+                            }.sortedWith(compareBy<Triple<PartyOption,BondRear,Int>>{it.first.unknownDamage}.thenByDescending{if(ev)it.second.eventDrop+it.first.ces.sumOf{ce->drops[ce.name]?:0} else 0}.thenByDescending{if(b)it.second.bonus else it.second.priority}.thenByDescending{if(b)it.second.priority else it.second.bonus})
                             val info="探索 "+search.examined+"件 / 前衛上位10候補のみ評価"+(if(search.truncated)" / 探索上限到達" else "")+"\n"
                             info+if(plans.isEmpty())"条件内の候補なし。3T不可とは断定できません。" else plans.take(5).mapIndexed{i,(p,r,c)->
                                 "候補 "+(i+1)+" / 火力未確認 "+p.unknownDamage+" Wave\n"+
                                 p.attackers.mapIndexed{w,a->"W"+(w+1)+" "+a.name+" / "+p.ces[w].name+" / NP "+p.np.totals[w]+"%"}.joinToString("\n")+
                                 "\n後衛："+r.members.mapIndexed{j,a->a.name+" / "+(r.equipment.getOrNull(j)?.name?:"礼装なし")}.joinToString("、")+
-                                "\nフレンド：後衛で別途選択\nコスト "+(r.cost+c)+"/"+cap+" / 後衛絆加算 +"+r.bonus+"%（フレンド除外）"
+                                "\nフレンド：後衛で別途選択\nコスト "+(r.cost+c)+"/"+cap+" / 後衛絆加算 +"+r.bonus+"%（フレンド除外）"+(if(ev)" / "+en+" 1ドロップ枠あたり +"+(r.eventDrop+p.ces.sumOf{drops[it.name]?:0})+"（フレンド除外）" else "")
                             }.joinToString("\n\n")
                         }
-                        prefs.edit().putString("cost",t).putString("members",m).putString("ce",e).putBoolean("bonus_first",b).apply()
+                        prefs.edit().putString("cost",t).putString("members",m).putString("ce",e).putBoolean("bonus_first",b).putString("event_name",en).apply()
                     }catch(ex:CancellationException){throw ex}catch(ex:Exception){result="入力エラー："+ex.message.orEmpty()}finally{busy=false}
                 }
             }){Text(if(busy)"探索中" else "編成を提案")}
             Text(result)
-            Text("候補は前衛3騎が各1回宝具を使うモデルのみ。宝具連射・交代・敵ギミック・実際の所要時間は未評価。後衛の優先度と絆ボーナスは入力値に依存します。")
+            Text("候補は前衛3騎が各1回宝具を使うモデルのみ。宝具連射・交代・敵ギミック・実際の所要時間は未評価。イベント攻撃特効の火力はこの探索で自動加算しません。後衛の優先度と絆ボーナスは入力値に依存します。")
         }
     },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})
 }

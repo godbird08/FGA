@@ -19,15 +19,16 @@ data class PartyOption(val attackers: List<OwnedAttacker>, val ces: List<OwnedCe
     val np: NpCheckResult, val unknownDamage: Int, val minMargin: Long?)
 data class SearchResult(val options: List<PartyOption>, val examined: Int, val truncated: Boolean)
 object PartySearch {
-    fun search(roster: List<OwnedAttacker>, ce: List<OwnedCe>, quest: QuestWaves, budget: Int = 100_000): SearchResult {
+    fun search(roster: List<OwnedAttacker>, ce: List<OwnedCe>, quest: QuestWaves, budget: Int = 100_000, eventDrops: Map<String,Int> = emptyMap()): SearchResult {
         require(roster.size in 3..40 && ce.size in 1..30 && budget in 1..100_000)
         require(roster.map { it.name }.distinct().size == roster.size && ce.map { it.name }.distinct().size == ce.size)
         val waves = quest.hp.map { it.maxOrNull()!! }
         val candidates = waves.mapIndexed { i, hp -> roster.filter { a -> a.lowerDamage[i]?.let { it >= hp } != false }
             .sortedWith(compareBy<OwnedAttacker> { it.lowerDamage[i] == null }.thenByDescending { it.lowerDamage[i] ?: 0 }) }
-        val sortedCe = ce.sortedByDescending { it.initial }
+        val sortedCe = ce.sortedWith(compareByDescending<OwnedCe> { eventDrops[it.name] ?: 0 }.thenByDescending { it.initial })
         val options = mutableListOf<PartyOption>()
         val compare = compareBy<PartyOption> { it.unknownDamage }
+            .thenByDescending { p -> p.ces.sumOf { eventDrops[it.name] ?: 0 } }
             .thenByDescending { it.minMargin ?: Long.MIN_VALUE }.thenByDescending { it.np.totals.sum() }
         if (ce.sumOf { it.count } < 3) return SearchResult(emptyList(), 0, false)
         var examined = 0
