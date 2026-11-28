@@ -40,7 +40,7 @@ private fun readBounded(reader: Reader, limit: Int): String = reader.use {
 }
 
 @Composable
-fun NpPlannerDialog(onDismiss: () -> Unit) {
+fun NpPlannerDialog(onDismiss: () -> Unit, battleConfigs: () -> List<io.github.fate_grand_automata.scripts.prefs.IBattleConfig> = { emptyList() }) {
     var page by remember { mutableStateOf(0) }
     when (page) {
         1 -> PlannerNpPage { page = 0 }
@@ -51,11 +51,13 @@ fun NpPlannerDialog(onDismiss: () -> Unit) {
         6 -> RepeatPlannerPage { page = 0 }
         7 -> RefundPage { page = 0 }
         8 -> CeDamagePage { page = 0 }
-        9 -> PartyImagePage { page = 0 }
+        9 -> PartyImagePage(battleConfigs=battleConfigs(),onDismiss={page=0})
         10 -> FarmingHistoryPage { page = 0 }
+        11 -> CoreReadinessPage(battleConfigs()) { page = 0 }
         else -> AlertDialog(onDismissRequest = onDismiss, title = { Text("周回編成プランナー（試作）") }, text = {
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("オフライン計算・公開データ参照。実際の撃破は保証しません。")
+                Button(onClick = { page = 11 }) { Text("基本周回・開始前チェック") }
                 Button(onClick = { page = 9 }) { Text("編成画像の登録・照合") }
                 Button(onClick = { page = 10 }) { Text("周回履歴") }
                 Button(onClick = { page = 1 }) { Text("NP収支計算") }

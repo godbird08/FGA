@@ -175,8 +175,13 @@ class AutoBattle @Inject constructor(
     private fun loop(): Nothing {
         // a map of validators and associated actions
         // if the validator function evaluates to true, the associated action function is called
+        val safety=io.github.fate_grand_automata.scripts.modules.LoopSafety()
+        val retryAction: () -> Unit = {
+            if(!safety.allowRetry()) throw BattleExitException(ExitReason.Unexpected(IllegalStateException("Repeated connection errors; stopped after three retries.")))
+            connectionRetry.retry()
+        }
         val screens: Map<() -> Boolean, () -> Unit> = mapOf(
-            { connectionRetry.needsToRetry() } to { connectionRetry.retry() },
+            { connectionRetry.needsToRetry() } to retryAction,
             { battle.isIdle() } to {
                 storySkipPossible = false
                 isInBattle = true
@@ -215,6 +220,7 @@ class AutoBattle @Inject constructor(
             }
 
             if (actor != null) {
+                if(actor !== retryAction) safety.recognizedOtherScreen()
                 actor.invoke()
                 lastKnownScreen = TimeSource.Monotonic.markNow()
             } else if (lastKnownScreen.elapsedNow() >= 120.seconds) {

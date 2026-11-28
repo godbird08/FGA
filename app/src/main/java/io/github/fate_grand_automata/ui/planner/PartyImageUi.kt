@@ -50,7 +50,7 @@ private object PartyImages {
     }
 }
 @Composable
-fun PartyImagePage(onDismiss:()->Unit){
+fun PartyImagePage(battleConfigs:List<io.github.fate_grand_automata.scripts.prefs.IBattleConfig>,onDismiss:()->Unit){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var busy by remember{mutableStateOf(false)}
@@ -79,8 +79,19 @@ fun PartyImagePage(onDismiss:()->Unit){
             bitmap?.let{b->Image(b.asImageBitmap(),"選択した編成",modifier=Modifier.fillMaxWidth())}
             Text(message)
             ranked.take(3).forEach{Text("候補スロット "+it.name.removePrefix("party_")+" / 画像差 "+String.format(java.util.Locale.ROOT,"%.1f%%",it.distance*100))}
+            val likely=PartyImageMatch.likely(ranked)
+            if(likely!=null){
+                val recognizedSlot=likely.name.removePrefix("party_").toIntOrNull()
+                if(recognizedSlot in 1..15){
+                    Button(enabled=!busy,onClick={slot=recognizedSlot.toString()}){Text("候補スロットを確認欄に表示")}
+                }
+            }
             Text("登録済み："+saved.joinToString(", "){it.removePrefix("party_")})
             OutlinedTextField(slot,{slot=it},label={Text("FGOの編成スロット（1〜15）")},singleLine=true,enabled=!busy)
+            val matchingConfigs=battleConfigs.filter{it.party in 0..14 && it.party+1==slot.toIntOrNull()}
+            Text("このスロットに指定された既存の戦闘設定（読み取り専用）")
+            if(matchingConfigs.isEmpty())Text("該当なし。既存Battle Configsでパーティー番号を指定してください。")
+            matchingConfigs.forEach{cfg->Text(cfg.name+" / "+(if(cfg.skillCommand.isBlank())"手順なし" else "手順登録済"))}
             val selected=bitmap
             Button(enabled=!busy&&selected!=null&&(slot.toIntOrNull()?:0) in 1..15,onClick={
                 val b=selected?:return@Button

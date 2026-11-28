@@ -17,11 +17,14 @@ import java.util.Date
 
 object FarmingHistory {
     private fun prefs(c:Context)=c.getSharedPreferences("local_farming_history_v1",Context.MODE_PRIVATE)
-    @Synchronized fun record(c:Context,e:AutoBattle.ExitException){
+    @Synchronized fun record(c:Context,e:AutoBattle.ExitException,configName:String?,party:Int?){
         val s=e.state
         val old=read(c)
         val data=JSONArray().put(JSONObject().put("at",System.currentTimeMillis())
             .put("reason",e.reason.javaClass.simpleName).put("runs",s.timesRan).put("withdraws",s.withdrawCount)
+            .put("config",configName?:JSONObject.NULL).put("party",party?.takeIf{it in 0..14}?.plus(1)?:JSONObject.NULL)
+            .put("minTurns",s.minTurnsPerRun).put("maxTurns",s.maxTurnsPerRun)
+            .put("limit",s.runLimit?:JSONObject.NULL)
             .put("seconds",s.totalTime.inWholeSeconds).put("refills",s.timesRefilled).put("ces",s.ceDropCount))
         for(i in 0 until minOf(old.length(),99))data.put(old.getJSONObject(i))
         check(prefs(c).edit().putString("sessions",data.toString()).commit())
@@ -40,8 +43,8 @@ fun FarmingHistoryPage(onDismiss:()->Unit){
             if(rows.length()==0)Text("履歴なし")
             for(i in 0 until rows.length()){
                 val row=rows.getJSONObject(i)
-                Text(DateFormat.getDateTimeInstance().format(Date(row.getLong("at")))+" / "+row.optString("reason")+
-                    "\n周回 "+row.optInt("runs")+" / 撤退 "+row.optInt("withdraws")+" / "+row.optLong("seconds")+"秒 / AP回復 "+row.optInt("refills")+" / CE "+row.optInt("ces"))
+                Text(DateFormat.getDateTimeInstance().format(Date(row.getLong("at")))+" / "+row.optString("reason")+(row.optString("config").takeIf{it.isNotBlank()&&it!="null"}?.let{" / "+it}?:"")+
+                    "\n周回 "+row.optInt("runs")+" / 撤退 "+row.optInt("withdraws")+" / "+row.optLong("seconds")+"秒 / AP回復 "+row.optInt("refills")+" / CE "+row.optInt("ces")+(if(row.has("minTurns")&&row.optInt("runs")>0)" / "+row.optInt("minTurns")+"〜"+row.optInt("maxTurns")+"T" else ""))
                 HorizontalDivider()
             }
             if(confirm){Button(onClick={FarmingHistory.clear(context);rows=JSONArray();confirm=false}){Text("全履歴を削除する")}}

@@ -238,7 +238,8 @@ class ScriptManager @Inject constructor(
                 if (e.reason !is AutoBattle.ExitReason.Paused) {
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            io.github.fate_grand_automata.ui.planner.FarmingHistory.record(context, e)
+                            val cfg=runCatching{preferences.selectedBattleConfig}.getOrNull()
+                            io.github.fate_grand_automata.ui.planner.FarmingHistory.record(context, e,cfg?.name,cfg?.party)
                         }.onFailure { Timber.e(it, "Unable to save local farming history") }
                     }
                 }

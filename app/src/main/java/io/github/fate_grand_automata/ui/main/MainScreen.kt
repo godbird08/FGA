@@ -164,7 +164,8 @@ fun MainScreen(
                 navigate(MainScreenDestinations.AccessibilitySettings)
             }
         },
-        languagePref = LanguagePref()
+        languagePref = LanguagePref(),
+        plannerConfigs = { vm.prefs.battleConfigs }
     )
 }
 
@@ -226,10 +227,11 @@ private fun MainScreenContent(
     toggleOverlayService: () -> Unit,
     accessibilityServiceStarted: Boolean,
     toggleAccessibilityService: () -> Unit,
-    languagePref: LanguagePref
+    languagePref: LanguagePref,
+    plannerConfigs: () -> List<io.github.fate_grand_automata.scripts.prefs.IBattleConfig>
 ) {
     var showPlanner by rememberSaveable { mutableStateOf(false) }
-    if (showPlanner) NpPlannerDialog(onDismiss = { showPlanner = false })
+    if (showPlanner) NpPlannerDialog(onDismiss = { showPlanner = false }, battleConfigs = plannerConfigs)
     Box {
         LazyColumn(
             modifier = Modifier
