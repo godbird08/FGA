@@ -1,0 +1,73 @@
+name: Planner preview APK
+on:
+  push:
+    branches:
+      - planner-v4
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: planner-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"'
+      FGA_VERSION_CODE: ${{ github.run_number }}
+      FGA_VERSION_NAME: planner-preview-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: Record environment
+        run: |
+          java -version
+          sdkmanager --list_installed
+          chmod +x gradlew
+          ./gradlew --version
+      - name: Compile and test Android sources
+        run: ./gradlew :app:testCiUnitTest :app:assembleDebug --stacktrace
+      - name: Collect preview APK and checksums
+        run: |
+          mkdir -p planner-build
+          cp app/build/outputs/apk/debug/*.apk planner-build/
+          (cd planner-build && sha256sum *.apk > SHA256SUMS.txt)
+          git rev-parse HEAD > planner-build/SOURCE_COMMIT.txt
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: FGA-planner-preview
+          path: planner-build/
+          if-no-files-found: error
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: FGA-planner-test-reports
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
+  atlas-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: Fetch public reference samples
+        run: |
+          mkdir -p "$RUNNER_TEMP/atlas-samples"
+          for id in 12 309; do
+            curl --fail --silent --show-error --location --max-time 60 --retry 2 --max-filesize 12000000 "https://api.atlasacademy.io/nice/JP/servant/$id" -o "$RUNNER_TEMP/atlas-samples/$id.json"
+          done
+          echo "FGA_ATLAS_FIXTURES=$RUNNER_TEMP/atlas-samples" >> "$GITHUB_ENV"
+      - name: Validate live JSON
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testCiUnitTest --tests '*PlannerSmokeTest' --rerun-tasks --stacktrace
