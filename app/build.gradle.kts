@@ -159,6 +159,7 @@ dependencies {
         because("kotlin-test comes with conflicting junit versions")
     }
     testImplementation(libs.kotlin.test.junit5)
+    testImplementation("org.json:json:20240303")
     testImplementation(libs.willowtreeapps.assertk)
 }
 
