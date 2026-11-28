@@ -54,6 +54,7 @@ import io.github.fate_grand_automata.ui.OnResume
 import io.github.fate_grand_automata.ui.StartMediaProjection
 import io.github.fate_grand_automata.ui.dialog.FgaDialog
 import io.github.fate_grand_automata.ui.icon
+import io.github.fate_grand_automata.ui.planner.NpPlannerDialog
 import io.github.fate_grand_automata.ui.prefs.LanguagePref
 import io.github.fate_grand_automata.ui.prefs.ListPreference
 import io.github.fate_grand_automata.ui.prefs.Preference
@@ -227,6 +228,8 @@ private fun MainScreenContent(
     toggleAccessibilityService: () -> Unit,
     languagePref: LanguagePref
 ) {
+    var showPlanner by rememberSaveable { mutableStateOf(false) }
+    if (showPlanner) NpPlannerDialog(onDismiss = { showPlanner = false })
     Box {
         LazyColumn(
             modifier = Modifier
@@ -275,6 +278,15 @@ private fun MainScreenContent(
                             summary = stringResource(R.string.p_battle_config_summary),
                             icon = icon(R.drawable.ic_formation),
                             onClick = { navigate(MainScreenDestinations.BattleConfigs) }
+                        )
+
+                        HorizontalDivider()
+
+                        Preference(
+                            title = "周回編成プランナー（試作）",
+                            summary = "NP・宝具火力・編成候補のオフライン計算",
+                            icon = icon(R.drawable.ic_formation),
+                            onClick = { showPlanner = true }
                         )
 
                         HorizontalDivider()
