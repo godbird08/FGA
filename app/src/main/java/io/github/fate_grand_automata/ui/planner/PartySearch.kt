@@ -94,6 +94,11 @@ object PlannerText {
 }
 data class PlannerBundle(val roster: String, val ce: String, val quest: String)
 object PlannerBundleText {
+    fun encode(bundle:PlannerBundle):String {
+        val result="[roster]\n"+bundle.roster+"\n[ce]\n"+bundle.ce+"\n[quest]\n"+bundle.quest+"\n"
+        parse(result)
+        return result
+    }
     fun parse(text: String): PlannerBundle {
         require(text.length <= 100_000) { "ファイルが大きすぎます" }
         val sections = linkedMapOf<String, MutableList<String>>()

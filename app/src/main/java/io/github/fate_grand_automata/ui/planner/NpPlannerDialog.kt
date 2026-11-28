@@ -49,6 +49,8 @@ fun NpPlannerDialog(onDismiss: () -> Unit) {
         4 -> PlannerAtlasPage { page = 0 }
         5 -> QuestLookupPage { page = 0 }
         6 -> RepeatPlannerPage { page = 0 }
+        7 -> RefundPage { page = 0 }
+        8 -> CeDamagePage { page = 0 }
         else -> AlertDialog(onDismissRequest = onDismiss, title = { Text("周回編成プランナー（試作）") }, text = {
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("オフライン計算・公開データ参照。実際の撃破は保証しません。")
@@ -58,6 +60,8 @@ fun NpPlannerDialog(onDismiss: () -> Unit) {
                 Button(onClick = { page = 4 }) { Text("Atlas Academy 公開データ参照") }
                 Button(onClick = { page = 5 }) { Text("初見クエスト検索") }
                 Button(onClick = { page = 6 }) { Text("宝具連射・支援役の編成試算") }
+                Button(onClick = { page = 7 }) { Text("宝具NP回収試算") }
+                Button(onClick = { page = 8 }) { Text("礼装別の宝具火力比較") }
             }
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } })
     }
@@ -141,6 +145,11 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
     var message by remember {mutableStateOf("")}
     var busy by remember {mutableStateOf(false)}
     var isQuest by remember {mutableStateOf(false)}
+    var exportData by remember {mutableStateOf("")}
+    val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
+        if(uri!=null){message=runCatching{requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).bufferedWriter(Charsets.UTF_8).use{it.write(exportData)};"バックアップを保存しました。"} .getOrElse{"保存失敗："+it.message.orEmpty()}}
+        exportData=""
+    }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
             busy=true; result=null; message=""
@@ -154,7 +163,7 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
                     }else{
                         val b=PlannerBundleText.parse(raw)
                         roster=b.roster; ce=b.ce; quest=b.quest
-                        prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).apply()
+                        prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).remove("enemy_reference").apply()
                         message="所持データを端末に保存しました。"
                     }
                 }catch(e:CancellationException){throw e}catch(e:Exception){message="取込エラー："+e.message.orEmpty()}finally{busy=false}
@@ -171,11 +180,15 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
             Text("クエスト名、次の3行はWave別敵HPをカンマ区切り。礼装・クエスト変更時は火力下限を消去します。")
             OutlinedTextField(quest,{if(quest!=it)roster=PlannerText.clearDamage(roster);quest=it;result=null},enabled=!busy,label={Text("クエスト")},modifier=Modifier.fillMaxWidth(),minLines=4)
             Button(enabled=!busy,onClick={isQuest=false;picker.launch(arrayOf("*/*"))}){Text("所持データファイルを読込")}
+            Button(enabled=!busy,onClick={
+                runCatching{exportData=PlannerBundleText.encode(PlannerBundle(roster,ce,quest));exporter.launch("FGA-planner-backup.txt")}
+                    .onFailure{message="バックアップ不可："+it.message.orEmpty()}
+            }){Text("所持データをバックアップ")}
             Button(enabled=!busy,onClick={isQuest=true;picker.launch(arrayOf("*/*"))}){Text("Atlas クエストJSONを読込")}
             Button(enabled=!busy,onClick={
                 message=runCatching{
                     PlannerBundleText.parse("[roster]\n"+roster+"\n[ce]\n"+ce+"\n[quest]\n"+quest)
-                    prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).apply()
+                    prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).remove("enemy_reference").apply()
                     "端末に保存しました。"
                 }.getOrElse{"入力エラー："+it.message.orEmpty()}
             }){Text("所持データを保存")}
@@ -184,7 +197,7 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
                 scope.launch{
                     try{
                         result=withContext(Dispatchers.Default){PartySearch.search(PlannerText.roster(r),PlannerText.ce(c),PlannerText.quest(q))}
-                        prefs.edit().putString("roster",r).putString("ce",c).putString("quest",q).apply()
+                        prefs.edit().putString("roster",r).putString("ce",c).putString("quest",q).remove("enemy_reference").apply()
                     }catch(e:CancellationException){throw e}catch(e:Exception){message="入力エラー："+e.message.orEmpty()}finally{busy=false}
                 }
             }){Text(if(busy)"計算中" else "候補を計算・保存")}

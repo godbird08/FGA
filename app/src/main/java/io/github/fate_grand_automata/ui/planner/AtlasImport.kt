@@ -8,7 +8,8 @@ object AtlasImport {
     const val EQUIPMENT = "https://api.atlasacademy.io/export/JP/basic_equip.json"
     const val QUEST_PREFIX = "https://api.atlasacademy.io/nice/JP/quest/"
     data class Entry(val id: Long, val number: Int, val name: String, val category: String, val rarity: Int, val maxAtk: Int?)
-    data class QuestPreview(val text: String, val warnings: List<String>)
+    data class EnemyReference(val wave:Int,val name:String,val hp:Int,val clazz:String?,val attribute:String?,val traits:List<Int>?)
+    data class QuestPreview(val text: String, val warnings: List<String>,val enemies:List<EnemyReference> = emptyList())
     fun catalog(text: String, equipment: Boolean): List<Entry> {
         require(text.length <= 12_000_000)
         val root = JSONArray(text)
@@ -36,16 +37,29 @@ object AtlasImport {
         val warnings = mutableListOf("公開JSONの1構成のみ。敵変種・スクリプト・ブレイク・ギミック・特性は未検証。")
         if ((root.optJSONArray("availableEnemyHashes")?.length() ?: 0) > 1) warnings += "複数の敵構成あり：別構成を確認してください。"
         if ((root.optJSONArray("restrictions")?.length() ?: 0) > 0) warnings += "編成制限あり。"
+        val details=mutableListOf<EnemyReference>()
         val waves = (0 until stages.length()).associate { i ->
             val stage = stages.getJSONObject(i); val wave = stage.getInt("wave")
             val enemies = stage.getJSONArray("enemies"); require(enemies.length() in 1..6) { "敵数が未対応" }
             wave to (0 until enemies.length()).map { e ->
-                val hp = enemies.getJSONObject(e).getInt("hp"); require(hp > 0); hp
+                val x=enemies.getJSONObject(e)
+                val hp=x.getInt("hp");require(hp>0)
+                val svt=x.optJSONObject("svt")
+                fun field(key:String):String? = x.optString(key,"").takeIf{it.isNotBlank() && it!="null"}
+                    ?: svt?.optString(key,"")?.takeIf{it.isNotBlank() && it!="null"}
+                val traits=(x.optJSONArray("traits") ?: svt?.optJSONArray("traits"))?.let{arr ->
+                    (0 until arr.length()).mapNotNull{j ->
+                        val v=arr.opt(j)
+                        when(v){is Number->v.toInt();is JSONObject->v.optInt("id",-1).takeIf{it>=0};else->null}
+                    }.takeIf{it.size==arr.length()}
+                }
+                details+=EnemyReference(wave,field("name")?:"名称不明",hp,field("className"),field("attribute"),traits)
+                hp
             }
         }
         require(waves.keys == setOf(1,2,3)) { "Wave番号が不正" }
         val q = "$name [ID:$id Phase:$phase / 変種未確認]\n" + (1..3).joinToString("\n") { waves.getValue(it).joinToString(",") }
         PlannerText.quest(q)
-        return QuestPreview(q,warnings)
+        return QuestPreview(q,warnings,details.sortedBy{it.wave})
     }
 }

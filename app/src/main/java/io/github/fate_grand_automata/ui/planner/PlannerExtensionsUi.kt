@@ -58,10 +58,11 @@ fun QuestLookupPage(onDismiss:()->Unit) {
             }
             preview?.let{p->
                 Text(p.text);p.warnings.forEach{Text(it)}
+                p.enemies.forEach{e->Text("W"+e.wave+" "+e.name+" / HP "+e.hp+" / "+(e.clazz?:"クラス不明")+" / "+(e.attribute?:"属性不明")+" / 特性 "+(e.traits?.joinToString(",")?:"未確認"))}
                 Button(enabled=!busy,onClick={
                     val prefs=context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE)
                     val old=prefs.getString("roster","").orEmpty()
-                    message=if(prefs.edit().putString("roster",PlannerText.clearDamage(old)).putString("quest",p.text).commit())
+                    message=if(prefs.edit().putString("roster",PlannerText.clearDamage(old)).putString("quest",p.text).putString("enemy_reference",EnemyReferenceText.encode(p.enemies)).commit())
                         "クエストを保存しました。編成候補画面で再計算してください。" else "保存失敗"
                 }){Text("このクエストを保存")}
             }
