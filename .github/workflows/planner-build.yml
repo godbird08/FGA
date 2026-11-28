@@ -27,7 +27,8 @@ jobs:
       - name: Record environment
         run: |
           java -version
-          sdkmanager --list_installed
+          echo "Android SDK: ${ANDROID_HOME:-${ANDROID_SDK_ROOT:-unset}}"
+          if command -v sdkmanager >/dev/null 2>&1; then sdkmanager --list_installed || true; fi
           chmod +x gradlew
           ./gradlew --version
       - name: Compile and test Android sources
