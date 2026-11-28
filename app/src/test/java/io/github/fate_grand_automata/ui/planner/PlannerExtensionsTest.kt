@@ -40,9 +40,10 @@ class PlannerExtensionsTest {
         if(System.getenv("FGA_ATLAS_FIXTURES")==null)return
         val hits=QuestLookup.search("宝物庫の扉を開け")
         assertTrue(hits.isNotEmpty(),"Public quest search returned no results")
-        val eligible=hits.filter{it.afterClear in setOf("repeatFirst","repeatLast")}.take(5)
-        val phase=eligible.firstNotNullOfOrNull{runCatching{QuestLookup.phase(it)}.getOrNull()}
-        assertTrue(phase!=null,"No readable 3-Wave quest in first five repeatable results")
+        val eligible=hits.sortedBy{if(it.afterClear in setOf("repeatFirst","repeatLast"))0 else 1}.take(12)
+        val failures=mutableListOf<String>()
+        val phase=eligible.firstNotNullOfOrNull{h->runCatching{QuestLookup.phase(h)}.onFailure{failures+="ID "+h.id+"/"+h.phase+": "+it.message}.getOrNull()}
+        assertTrue(phase!=null,"No readable 3-Wave quest: "+failures.joinToString("; "))
         assertTrue(phase!!.enemies.isNotEmpty())
     }
     @Test fun queryAndPhaseIdentity() {

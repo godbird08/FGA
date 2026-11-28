@@ -235,6 +235,13 @@ class ScriptManager @Inject constructor(
             }
 
             is AutoBattle.ExitException -> {
+                if (e.reason !is AutoBattle.ExitReason.Paused) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            io.github.fate_grand_automata.ui.planner.FarmingHistory.record(context, e)
+                        }.onFailure { Timber.e(it, "Unable to save local farming history") }
+                    }
+                }
                 preferences.hidePlayButton = false
 
                 if (e.reason !is AutoBattle.ExitReason.Abort) {

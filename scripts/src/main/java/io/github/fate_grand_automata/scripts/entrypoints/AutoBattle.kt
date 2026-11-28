@@ -27,6 +27,7 @@ import io.github.lib_automata.dagger.ScriptScope
 import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Checks if Support Selection menu is up
@@ -201,6 +202,8 @@ class AutoBattle @Inject constructor(
             { isBetweenWaves() } to { locations.battle.battleSafeMiddleOfScreenClick.click() },
         )
 
+        // Stop rather than guessing when no known screen is detected for a sustained interval.
+        var lastKnownScreen = TimeSource.Monotonic.markNow()
         // Loop through SCREENS until a Validator returns true
         while (true) {
             val actor = useSameSnapIn {
@@ -211,7 +214,12 @@ class AutoBattle @Inject constructor(
                     .firstOrNull()
             }
 
-            actor?.invoke()
+            if (actor != null) {
+                actor.invoke()
+                lastKnownScreen = TimeSource.Monotonic.markNow()
+            } else if (lastKnownScreen.elapsedNow() >= 120.seconds) {
+                throw BattleExitException(ExitReason.Unexpected(IllegalStateException("No recognized battle screen for 120 seconds; stopped without guessing.")))
+            }
 
             0.5.seconds.wait()
         }
