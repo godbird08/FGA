@@ -22,7 +22,8 @@ fun RowScope.SkillButton(
     skill: Skill,
     color: Color,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    label: String = ""
 ) {
     Surface(
         color = color,
@@ -43,7 +44,11 @@ fun RowScope.SkillButton(
     ) {
         Box {
             Text(
-                skill.autoSkillCode.toString(),
+                label.ifBlank { skill.autoSkillCode.toString() },
+                maxLines = 2,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = Color.White,
                 modifier = Modifier.align(Alignment.Center)
             )

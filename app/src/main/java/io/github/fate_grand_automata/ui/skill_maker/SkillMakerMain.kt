@@ -27,6 +27,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +59,13 @@ fun SkillMakerMain(
     onClear: () -> Unit,
     onDone: () -> Unit
 ) {
+    val context = LocalContext.current
+    val profileStore = remember(context) { VisualProfileStore(context) }
+    var profiles by remember(vm.battleConfig.id) { mutableStateOf(profileStore.read(vm.battleConfig.id)) }
+    var showProfiles by remember { mutableStateOf(false) }
+    val current by vm.currentIndex
+    val swapped = vm.skillCommand.take(current + 1).any { it is SkillMakerEntry.Action && it.action is AutoSkillAction.OrderChange }
+    if (showProfiles) VisualProfileDialog(profiles, vm.battleConfig.party, { next -> profileStore.save(vm.battleConfig.id, next); profiles = next; showProfiles = false }, { showProfiles = false })
     Column(
         modifier = Modifier
             .padding(vertical = 16.dp)
@@ -155,7 +166,10 @@ fun SkillMakerMain(
                     )
                 }
 
+                androidx.compose.material3.TextButton(onClick = { showProfiles = true }) { Text("サーヴァント・スキル表示設定") }
+                if (swapped) Text("交代後：初期編成の表示を解除（位置で指定）")
                 Skills(
+                    profiles = if(swapped) emptyList() else profiles,
                     onSkill = onSkill,
                     onSkillNoTarget = onSkillNoTarget
                 )
@@ -189,15 +203,17 @@ fun ColumnScope.SkillButtons(
     list: List<Skill.Servant>,
     color: Color,
     onSkill: (Skill.Servant) -> Unit,
-    onSkillNoTarget: (Skill.Servant) -> Unit
+    onSkillNoTarget: (Skill.Servant) -> Unit,
+    labels: List<String> = emptyList()
 ) {
     Row(
         modifier = Modifier.weight(1f, false)
     ) {
-        list.map { skill ->
+        list.mapIndexed { index, skill ->
             SkillButton(
                 skill = skill,
                 color = color,
+                label = labels.getOrNull(index).orEmpty(),
                 onClick = { onSkill(skill) },
                 onLongClick = { onSkillNoTarget(skill) }
             )
@@ -208,7 +224,8 @@ fun ColumnScope.SkillButtons(
 @Composable
 fun Skills(
     onSkill: (Skill.Servant) -> Unit,
-    onSkillNoTarget: (Skill.Servant) -> Unit
+    onSkillNoTarget: (Skill.Servant) -> Unit,
+    profiles: List<VisualProfile> = emptyList()
 ) {
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -229,7 +246,14 @@ fun Skills(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.weight(1f, false)
                 ) {
+                    val profile = profiles.getOrNull(index)
+                    if (profile != null && profile.name.isNotBlank()) {
+                        VisualPortrait(profile)
+                        Text(profile.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        if(profile.detail.isNotBlank()) Text(profile.detail, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, maxLines=1)
+                    }
                     SkillButtons(
+                        labels = profile?.skills.orEmpty(),
                         list = list,
                         color = colorResource(color),
                         onSkill = onSkill,
