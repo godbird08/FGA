@@ -1,0 +1,40 @@
+package io.github.fate_grand_automata.ui.planner
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class SlotMember(val name:String,val ce:String,val support:Boolean=false){
+    init{require(name.isNotBlank()&&name.length<=300&&ce.length<=300)}
+}
+data class SlotPlan(val quest:String,val members:List<SlotMember>,val unknownDamage:Int,val cost:Int,
+                    val event:String,val drop:Int,val rearBond:Int,val targets:List<String>,val created:Long){
+    init{
+        require(quest.isNotBlank()&&quest.length<=500&&members.size==6)
+        require(members.count{it.support}==1&&members.last().support)
+        require(members.filterNot{it.support}.map{it.name}.distinct().size==5)
+        require(unknownDamage in 0..3&&cost in 0..200&&drop in 0..600&&rearBond in 0..300)
+        require(event.length<=300&&targets.size<=3&&targets.all{it.length<=700}&&created>0)
+    }
+    fun checklist(slot:Int):List<String>{
+        require(slot in 1..15)
+        return listOf("PARTY "+slot+"・クエスト "+quest)+members.mapIndexed{i,m->
+            (if(i<3)"前衛 " else "後衛 ")+(i%3+1)+"："+m.name+" / "+m.ce.ifBlank{"礼装なし"}
+        }+listOf("編成コスト "+cost,"魔術礼装・スキル・宝具順を別途確認")
+    }
+}
+object SlotPlanCodec{
+    fun encode(p:SlotPlan):String=JSONObject().apply{
+        put("version",1);put("quest",p.quest);put("unknownDamage",p.unknownDamage);put("cost",p.cost)
+        put("event",p.event);put("drop",p.drop);put("rearBond",p.rearBond);put("created",p.created)
+        put("targets",JSONArray(p.targets))
+        put("members",JSONArray(p.members.map{m->JSONObject().put("name",m.name).put("ce",m.ce).put("support",m.support)}))
+    }.toString()
+    fun decode(raw:String):SlotPlan{
+        require(raw.length<=30_000)
+        val x=JSONObject(raw);require(x.getInt("version")==1)
+        val a=x.getJSONArray("members");val t=x.getJSONArray("targets")
+        require(a.length()==6&&t.length()<=3)
+        return SlotPlan(x.getString("quest"),(0 until a.length()).map{i->a.getJSONObject(i).let{SlotMember(it.getString("name"),it.getString("ce"),it.getBoolean("support"))}},
+            x.getInt("unknownDamage"),x.getInt("cost"),x.getString("event"),x.getInt("drop"),x.getInt("rearBond"),
+            (0 until t.length()).map{t.getString(it)},x.getLong("created"))
+    }
+}
