@@ -149,8 +149,8 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
     }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("編成候補（試作）")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("前衛3騎・各1回の全体宝具・交代なし。NP未確認は0。火力未確認は撃破保証なし。")
-            Text("1行1騎：名前|Lv|宝具Lv|スキル1/2/3|自己NP|魔力装填|単体付与NP|W1最低火力|W2最低火力|W3最低火力。未確認は ?。")
+            Text("前衛3騎・各1回の全体宝具・交代なし。NP未確認は0。火力は全候補礼装・敵・支援条件で成立する保守的な下限のみ入力。実際の撃破は保証しません。")
+            Text("1行1騎：名前|Lv|宝具Lv|スキル1/2/3|自己NP|魔力装填|単体付与NP|W1最低火力|W2最低火力|W3最低火力|全体付与NP（任意列）。未確認は ?。全体NPは自身を含む3騎への即時付与のみ。")
             OutlinedTextField(roster,{roster=it;result=null},enabled=!busy,label={Text("所持アタッカー（3〜40騎）")},modifier=Modifier.fillMaxWidth(),minLines=3)
             Text("1行1種：礼装名（凸状態別）|初期NP|所持枚数")
             OutlinedTextField(ce,{if(ce!=it)roster=PlannerText.clearDamage(roster);ce=it;result=null},enabled=!busy,label={Text("所持礼装")},modifier=Modifier.fillMaxWidth(),minLines=2)
@@ -194,14 +194,17 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
     var id by remember {mutableStateOf("")}
     var sl by remember {mutableStateOf("10/10/10")}
     var nl by remember {mutableStateOf("1")}
+    var detailRaw by remember {mutableStateOf("")}
+    var selectedIds by remember {mutableStateOf("")}
+    var chargeSummary by remember {mutableStateOf("")}
     fun open(url:String){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{message="ブラウザを開けません。"}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
-            val m=mode;val skill=sl;val np=nl.toIntOrNull();busy=true;message="";entries=emptyList();detail=null
+            val m=mode;val skill=sl;val np=nl.toIntOrNull();busy=true;message="";entries=emptyList();detail=null;detailRaw="";chargeSummary=""
             scope.launch{
                 try{
                     val raw=withContext(Dispatchers.IO){readBounded(requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8),12_000_000)}
-                    if(m==2)detail=withContext(Dispatchers.Default){AtlasSkillImport.parse(raw,AtlasSkillImport.parseLevels(skill),requireNotNull(np))}
+                    if(m==2){detail=withContext(Dispatchers.Default){AtlasSkillImport.parse(raw,AtlasSkillImport.parseLevels(skill),requireNotNull(np))};detailRaw=raw}
                     else entries=withContext(Dispatchers.Default){AtlasImport.catalog(raw,m==1)}
                     message="公開参照データ読込済（所持・強化状態未照合）"
                 }catch(e:CancellationException){throw e}catch(e:Exception){message="読込失敗："+e.message.orEmpty()}finally{busy=false}
@@ -217,7 +220,7 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
             Button(enabled=!busy,onClick={mode=1;picker.launch(arrayOf("*/*"))}){Text("礼装JSON読込")}
             OutlinedTextField(id,{id=it},label={Text("詳細用ID／図鑑番号")},singleLine=true,enabled=!busy)
             Button(enabled=!busy&&(id.toLongOrNull()?:0)>0,onClick={open("https://api.atlasacademy.io/nice/JP/servant/"+id.toLong())}){Text("詳細JSONを開く")}
-            OutlinedTextField(sl,{sl=it},label={Text("スキルLv（例：9/9/6）")},singleLine=true,enabled=!busy)
+            OutlinedTextField(sl,{sl=it;chargeSummary="";detail=null},label={Text("スキルLv（例：9/9/6）")},singleLine=true,enabled=!busy)
             OutlinedTextField(nl,{nl=it},label={Text("宝具Lv 1〜5")},singleLine=true,enabled=!busy)
             Button(enabled=!busy,onClick={mode=2;picker.launch(arrayOf("*/*"))}){Text("詳細JSON読込")}
             Text(message)
@@ -225,6 +228,17 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
             val filtered=entries.filter{it.name.contains(filter,true)||it.category.contains(filter,true)||it.number.toString()==filter}
             Text("該当 "+filtered.size+"件（最大30件表示）")
             filtered.take(30).forEach{Text("No."+it.number+" "+it.name+" / "+it.category+" / ★"+it.rarity+" / ATK "+(it.maxAtk?:"不明"))}
+            if(detailRaw.isNotEmpty()){
+                Text("強化済みのスキルIDを下の公開データとゲーム画面で照合し、3つ指定してください。未対応効果は集計から除外します。")
+                OutlinedTextField(selectedIds,{selectedIds=it;chargeSummary=""},label={Text("スキル1/2/3のID（/区切り）")},singleLine=true,enabled=!busy)
+                Button(enabled=!busy,onClick={
+                    chargeSummary=runCatching{
+                        val r=AtlasChargeReference.inspect(detailRaw,AtlasSkillImport.parseLevels(sl),selectedIds.split('/').map{it.trim().toLong()})
+                        "自己NP "+r.self+"% / 全体NP "+r.party+"% / 単体NP "+(r.target?.let{"$it%"}?:"複数あり・要確認")+"\n参考値・強化状態と実戦条件の確認が必要\n"+r.omitted.joinToString("\n")
+                    }.getOrElse{"集計エラー："+it.message.orEmpty()}
+                }){Text("選択したスキルのNPを集計")}
+                Text(chargeSummary)
+            }
             detail?.let{d->Text(d.servant);d.entries.take(150).forEach{Text(it)}}
         }
     },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})

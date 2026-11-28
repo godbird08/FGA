@@ -1,10 +1,10 @@
 package io.github.fate_grand_automata.ui.planner
 
 /** Offline arithmetic only. Assumes three distinct attackers, one NP each, no swap/refund. */
-data class NpInput(val name: String, val initial: Int, val self: Int, val append: Int, val target: Int) {
+data class NpInput(val name: String, val initial: Int, val self: Int, val append: Int, val target: Int, val party: Int = 0) {
     init {
         require(name.isNotBlank())
-        require(listOf(initial, self, append, target).all { it in 0..100 })
+        require(listOf(initial, self, append, target, party).all { it in 0..100 })
     }
 }
 data class NpCheckResult(val totals: List<Int>, val targets: List<Int?>) {
@@ -13,7 +13,8 @@ data class NpCheckResult(val totals: List<Int>, val targets: List<Int?>) {
 object NpCheck {
     fun calculate(inputs: List<NpInput>): NpCheckResult {
         require(inputs.size == 3 && inputs.map { it.name.trim() }.distinct().size == 3)
-        val totals = inputs.map { it.initial + it.self + it.append }.toMutableList()
+        val partyCharge = inputs.sumOf { it.party }
+        val totals = inputs.map { it.initial + it.self + it.append + partyCharge }.toMutableList()
         val targets = MutableList<Int?>(3) { null }
         var best: NpCheckResult? = null
         var bestScore = Int.MIN_VALUE

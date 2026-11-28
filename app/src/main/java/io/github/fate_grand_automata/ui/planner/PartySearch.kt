@@ -1,11 +1,11 @@
 package io.github.fate_grand_automata.ui.planner
 
 data class OwnedAttacker(val name: String, val level: Int, val np: Int, val skills: String,
-    val self: Int?, val append: Int?, val target: Int?, val lowerDamage: List<Int?>) {
+    val self: Int?, val append: Int?, val target: Int?, val lowerDamage: List<Int?>, val party: Int? = null) {
     init {
         require(name.isNotBlank() && level in 1..120 && np in 1..5)
         require(skills.matches(Regex("(?:10|[1-9]|\\?)/(?:10|[1-9]|\\?)/(?:10|[1-9]|\\?)")))
-        require(listOf(self, append, target).all { it == null || it in 0..100 })
+        require(listOf(self, append, target, party).all { it == null || it in 0..100 })
         require(lowerDamage.size == 3 && lowerDamage.all { it == null || it >= 0 })
     }
 }
@@ -40,7 +40,7 @@ object PartySearch {
                 examined++
                 val equips = listOf(x,y,z)
                 if (equips.groupingBy { it.name }.eachCount().any { (name,n) -> n > ce.first { it.name == name }.count }) continue
-                val input = party.mapIndexed { i,s -> NpInput(s.name, equips[i].initial, s.self ?: 0, s.append ?: 0, s.target ?: 0) }
+                val input = party.mapIndexed { i,s -> NpInput(s.name, equips[i].initial, s.self ?: 0, s.append ?: 0, s.target ?: 0, s.party ?: 0) }
                 val np = NpCheck.calculate(input)
                 if (!np.feasible) continue
                 val margins = party.mapIndexed { i,s -> s.lowerDamage[i]?.toLong()?.minus(waves[i]) }
@@ -60,11 +60,11 @@ object PlannerText {
     fun clearDamage(text: String): String = text.lineSequence().joinToString("\n") { line ->
         if (line.isBlank() || line.trimStart().startsWith('#')) line else {
             val f = line.split('|')
-            if (f.size == 10) (f.take(7) + listOf("?", "?", "?")).joinToString("|") else line
+            if (f.size in 10..11) (f.take(7) + listOf("?", "?", "?") + f.drop(10)).joinToString("|") else line
         }
     }
-    fun roster(text: String) = rows(text).map { line -> val f = fields(line,10)
-        OwnedAttacker(f[0], f[1].toInt(), f[2].toInt(), f[3], maybe(f[4]),maybe(f[5]),maybe(f[6]),f.subList(7,10).map(::maybe)) }
+    fun roster(text: String) = rows(text).map { line -> val f = line.split('|').map { it.trim() }; require(f.size in 10..11) { "所持アタッカーの列数: $line" }
+        OwnedAttacker(f[0], f[1].toInt(), f[2].toInt(), f[3], maybe(f[4]),maybe(f[5]),maybe(f[6]),f.subList(7,10).map(::maybe),f.getOrNull(10)?.let(::maybe)) }
     fun ce(text: String) = rows(text).map { line -> val f = fields(line,3); OwnedCe(f[0],f[1].toInt(),f[2].toInt()) }
     fun quest(text: String): QuestWaves {
         val r = rows(text); require(r.size == 4) { "クエスト名と3 Waveが必要" }

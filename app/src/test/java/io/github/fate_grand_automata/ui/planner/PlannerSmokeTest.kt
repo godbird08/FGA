@@ -13,6 +13,16 @@ class PlannerSmokeTest {
         assertEquals(listOf(2,null,null),result.targets)
         assertFails { NpInput("A",-1,0,0,0) }
     }
+    @Test fun partyWideChargeAndLegacyFormat() {
+        val r = NpCheck.calculate(listOf(NpInput("A",50,30,0,0,20), NpInput("B",50,30,0,0), NpInput("C",50,30,0,0)))
+        assertTrue(r.feasible)
+        assertEquals(listOf(100,100,100),r.totals)
+        val old = "A|90|1|10/10/10|30|0|0|?|?|?"
+        assertEquals(null,PlannerText.roster(old).single().party)
+        assertEquals(20,PlannerText.roster(old+"|20").single().party)
+        assertEquals(old+"|20",PlannerText.clearDamage("A|90|1|10/10/10|30|0|0|12|34|56|20"))
+        assertFails { PlannerText.roster(old+"|101") }
+    }
     @Test fun damageRange() {
         val x=DamageInput(10000,600.0,NpCard.BUSTER,1.0,1.5,1.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0,20000)
         val r=NpDamage.calculate(x)
