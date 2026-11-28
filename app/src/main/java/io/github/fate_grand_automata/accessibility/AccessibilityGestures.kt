@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.os.Build
+import android.os.PowerManager
+import kotlinx.coroutines.withTimeout
 import androidx.annotation.RequiresApi
 import io.github.fate_grand_automata.scripts.prefs.IGesturesPreferences
 import io.github.lib_automata.GestureService
@@ -144,22 +146,34 @@ class AccessibilityGestures @Inject constructor(
         wait(gesturePrefs.clickWaitTime)
     }
 
-    private suspend fun performGesture(StrokeDesc: GestureDescription.StrokeDescription): Boolean = suspendCancellableCoroutine {
+    private suspend fun performGesture(StrokeDesc: GestureDescription.StrokeDescription): Boolean {
+        val service = checkNotNull(TapperService.instance) { "Accessibility disconnected; stopped." }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val power = service.getSystemService(PowerManager::class.java)
+            check(power == null || power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) {
+                "Device thermal status severe; stopped."
+            }
+        }
+        // Do not continue a script after a rejected, cancelled or unacknowledged gesture.
+        return withTimeout(15_000L) { suspendCancellableCoroutine<Boolean> { continuation ->
         val gestureDesc = GestureDescription.Builder()
             .addStroke(StrokeDesc)
             .build()
 
         val callback = object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                it.resume(true)
+                if (continuation.isActive) continuation.resume(true)
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                it.resume(false)
+                if (continuation.isActive) continuation.resume(false)
             }
         }
 
-        TapperService.instance?.dispatchGesture(gestureDesc, callback, null)
+        if (!service.dispatchGesture(gestureDesc, callback, null) && continuation.isActive) {
+            continuation.resume(false)
+        }
+        } }.also { check(it) { "Gesture rejected or cancelled; stopped." } }
     }
 
     override fun close() {}
