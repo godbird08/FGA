@@ -71,4 +71,4 @@ jobs:
       - name: Validate live JSON
         run: |
           chmod +x gradlew
-          ./gradlew :app:testCiUnitTest --tests '*PlannerSmokeTest' --rerun-tasks --stacktrace
+          ./gradlew :app:testCiUnitTest --tests '*PlannerSmokeTest' --tests '*PlannerExtensionsTest' --rerun-tasks --stacktrace

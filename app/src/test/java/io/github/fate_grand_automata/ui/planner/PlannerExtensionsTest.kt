@@ -36,6 +36,15 @@ class PlannerExtensionsTest {
         assertTrue(RepeatNpPlanner.search(a,QuestWaves("test",List(3){listOf(100)}),
             List(3){listOf(RepeatCell(100,100,90,120),z,z)}).isEmpty())
     }
+    @Test fun liveQuestSearchWhenEnabled() {
+        if(System.getenv("FGA_ATLAS_FIXTURES")==null)return
+        val hits=QuestLookup.search("宝物庫の扉を開け")
+        assertTrue(hits.isNotEmpty(),"Public quest search returned no results")
+        val eligible=hits.filter{it.afterClear in setOf("repeatFirst","repeatLast")}.take(5)
+        val phase=eligible.firstNotNullOfOrNull{runCatching{QuestLookup.phase(it)}.getOrNull()}
+        assertTrue(phase!=null,"No readable 3-Wave quest in first five repeatable results")
+        assertTrue(phase!!.enemies.isNotEmpty())
+    }
     @Test fun queryAndPhaseIdentity() {
         assertTrue(QuestLookup.searchUrl("A&B").endsWith("A%26B"))
         assertFails{QuestLookup.searchUrl(" ")}

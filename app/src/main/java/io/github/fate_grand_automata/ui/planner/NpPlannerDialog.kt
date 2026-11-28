@@ -141,6 +141,7 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
     var roster by remember {mutableStateOf(prefs.getString("roster","").orEmpty())}
     var ce by remember {mutableStateOf(prefs.getString("ce","").orEmpty())}
     var quest by remember {mutableStateOf(prefs.getString("quest","").orEmpty())}
+    var enemyReference by remember {mutableStateOf(prefs.getString("enemy_reference",null))}
     var result by remember {mutableStateOf<SearchResult?>(null)}
     var message by remember {mutableStateOf("")}
     var busy by remember {mutableStateOf(false)}
@@ -159,11 +160,11 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
                     val raw=withContext(Dispatchers.IO){readBounded(requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8),if(q)12_000_000 else 100_000)}
                     if(q){
                         val parsed=withContext(Dispatchers.Default){AtlasImport.quest(raw)}
-                        roster=PlannerText.clearDamage(roster); quest=parsed.text; message=parsed.warnings.joinToString("\n")
+                        roster=PlannerText.clearDamage(roster); quest=parsed.text; enemyReference=EnemyReferenceText.encode(parsed.enemies); message=parsed.warnings.joinToString("\n")
                     }else{
                         val b=PlannerBundleText.parse(raw)
-                        roster=b.roster; ce=b.ce; quest=b.quest
-                        prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).remove("enemy_reference").apply()
+                        roster=b.roster; ce=b.ce; quest=b.quest; enemyReference=null
+                        prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).putString("enemy_reference",enemyReference).apply()
                         message="所持データを端末に保存しました。"
                     }
                 }catch(e:CancellationException){throw e}catch(e:Exception){message="取込エラー："+e.message.orEmpty()}finally{busy=false}
@@ -178,7 +179,7 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
             Text("1行1種：礼装名（凸状態別）|初期NP|所持枚数")
             OutlinedTextField(ce,{if(ce!=it)roster=PlannerText.clearDamage(roster);ce=it;result=null},enabled=!busy,label={Text("所持礼装")},modifier=Modifier.fillMaxWidth(),minLines=2)
             Text("クエスト名、次の3行はWave別敵HPをカンマ区切り。礼装・クエスト変更時は火力下限を消去します。")
-            OutlinedTextField(quest,{if(quest!=it)roster=PlannerText.clearDamage(roster);quest=it;result=null},enabled=!busy,label={Text("クエスト")},modifier=Modifier.fillMaxWidth(),minLines=4)
+            OutlinedTextField(quest,{if(quest!=it){roster=PlannerText.clearDamage(roster);enemyReference=null};quest=it;result=null},enabled=!busy,label={Text("クエスト")},modifier=Modifier.fillMaxWidth(),minLines=4)
             Button(enabled=!busy,onClick={isQuest=false;picker.launch(arrayOf("*/*"))}){Text("所持データファイルを読込")}
             Button(enabled=!busy,onClick={
                 runCatching{exportData=PlannerBundleText.encode(PlannerBundle(roster,ce,quest));exporter.launch("FGA-planner-backup.txt")}
@@ -188,7 +189,7 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
             Button(enabled=!busy,onClick={
                 message=runCatching{
                     PlannerBundleText.parse("[roster]\n"+roster+"\n[ce]\n"+ce+"\n[quest]\n"+quest)
-                    prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).remove("enemy_reference").apply()
+                    prefs.edit().putString("roster",roster).putString("ce",ce).putString("quest",quest).putString("enemy_reference",enemyReference).apply()
                     "端末に保存しました。"
                 }.getOrElse{"入力エラー："+it.message.orEmpty()}
             }){Text("所持データを保存")}
@@ -197,7 +198,7 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
                 scope.launch{
                     try{
                         result=withContext(Dispatchers.Default){PartySearch.search(PlannerText.roster(r),PlannerText.ce(c),PlannerText.quest(q))}
-                        prefs.edit().putString("roster",r).putString("ce",c).putString("quest",q).remove("enemy_reference").apply()
+                        prefs.edit().putString("roster",r).putString("ce",c).putString("quest",q).putString("enemy_reference",enemyReference).apply()
                     }catch(e:CancellationException){throw e}catch(e:Exception){message="入力エラー："+e.message.orEmpty()}finally{busy=false}
                 }
             }){Text(if(busy)"計算中" else "候補を計算・保存")}
