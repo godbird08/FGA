@@ -33,8 +33,9 @@ fun InventoryVideoPage(onDismiss:()->Unit){
     var frame by remember{mutableStateOf<Bitmap?>(null)}
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
+    var ocr by remember{mutableStateOf("")}
     fun readAt(target:Uri,position:Float){
-        busy=true;frame=null;message=""
+        busy=true;frame=null;message="";ocr=""
         scope.launch{
             try{
                 val data=withContext(Dispatchers.IO){
@@ -64,7 +65,7 @@ fun InventoryVideoPage(onDismiss:()->Unit){
     }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("所持一覧の録画から確認")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("自分で撮った録画を1つ選ぶと任意の時点を確認できます。ゲームを操作せず、画像は端末内のメモリに表示するだけです。名前・レベル・凸などの自動読取と所持データ反映は未実装です。")
+            Text("自分で撮った録画を1つ選ぶと任意の時点を確認できます。ゲームを操作せず、画像は端末内のメモリに表示するだけです。数字・英字のOCRは試作です。日本語名・項目対応・所持データへの自動反映は未実装です。")
             Button(enabled=!busy,onClick={picker.launch(arrayOf("video/*"))}){Text("録画ファイルを選択")}
             if(duration>0){
                 Text("位置 "+(duration*fraction/1000).toInt()+" / "+(duration/1000)+" 秒")
@@ -76,6 +77,19 @@ fun InventoryVideoPage(onDismiss:()->Unit){
             }
             if(busy)Text("読込中")
             frame?.let{Image(it.asImageBitmap(),contentDescription="選択録画の確認画像",modifier=Modifier.fillMaxWidth().heightIn(max=260.dp),contentScale=ContentScale.Fit)}
+            val selected=frame
+            Button(enabled=!busy&&selected!=null,onClick={
+                val image=selected?:return@Button
+                busy=true;ocr=""
+                scope.launch{
+                    try{ocr=withContext(Dispatchers.IO){InventoryFrameOcr.read(context,image)}}
+                    catch(e:CancellationException){throw e}catch(e:Exception){message="OCR失敗："+e.message.orEmpty()}finally{busy=false}
+                }
+            }){Text("この画像の数字・英字を読取")}
+            if(ocr.isNotBlank()) {
+                Text("読取候補（誤認識あり。項目・名前を自分で照合）")
+                androidx.compose.foundation.text.selection.SelectionContainer{Text(ocr)}
+            }
             Text(message)
         }
     },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})
