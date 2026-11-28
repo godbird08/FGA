@@ -47,13 +47,17 @@ fun NpPlannerDialog(onDismiss: () -> Unit) {
         2 -> PlannerDamagePage { page = 0 }
         3 -> PlannerPartyPage { page = 0 }
         4 -> PlannerAtlasPage { page = 0 }
+        5 -> QuestLookupPage { page = 0 }
+        6 -> RepeatPlannerPage { page = 0 }
         else -> AlertDialog(onDismissRequest = onDismiss, title = { Text("周回編成プランナー（試作）") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("オフライン計算・公開JSON参照。実際の撃破は保証しません。")
+            Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("オフライン計算・公開データ参照。実際の撃破は保証しません。")
                 Button(onClick = { page = 1 }) { Text("NP収支計算") }
                 Button(onClick = { page = 2 }) { Text("宝具ダメージ試算") }
                 Button(onClick = { page = 3 }) { Text("所持データから編成候補を計算") }
                 Button(onClick = { page = 4 }) { Text("Atlas Academy 公開データ参照") }
+                Button(onClick = { page = 5 }) { Text("初見クエスト検索") }
+                Button(onClick = { page = 6 }) { Text("宝具連射・支援役の編成試算") }
             }
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } })
     }

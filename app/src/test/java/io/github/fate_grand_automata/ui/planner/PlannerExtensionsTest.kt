@@ -1,0 +1,44 @@
+package io.github.fate_grand_automata.ui.planner
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFails
+
+class PlannerExtensionsTest {
+    @Test fun uniformLevels() {
+        assertEquals(listOf(30,32,34,36,38,40,42,44,46,50),(1..10).map{ChaldeaUniform.attackUp(it)})
+        assertFails{ChaldeaUniform.attackUp(0)}
+    }
+    @Test fun repeatWithOneSupportAndMasterBuff() {
+        val a=listOf(RepeatActor("A",100,100,true),RepeatActor("B",0,100,false),RepeatActor("C",0,100,true))
+        val q=QuestWaves("test",listOf(listOf(100,100),listOf(100,100),listOf(200)))
+        val z=RepeatCell(0,0,null,null)
+        val turns=listOf(listOf(RepeatCell(0,60,120,170),z,z),
+            listOf(RepeatCell(40,50,120,170),z,z),listOf(RepeatCell(50,0,180,250),z,z))
+        val p=RepeatNpPlanner.search(a,q,turns).single()
+        assertEquals(listOf(0,0,0),p.attackers);assertEquals(2,p.masterWave)
+        assertTrue(RepeatNpPlanner.search(a,q,turns.mapIndexed{i,w->if(i==1)listOf(w[0].copy(charge=39),z,z)else w}).isEmpty())
+    }
+    @Test fun singleTargetCannotClearSeveralEnemies() {
+        val a=listOf(RepeatActor("A",100,100,false),RepeatActor("B",0,100,true),RepeatActor("C",0,100,true))
+        val q=QuestWaves("test",List(3){listOf(100,100)})
+        val z=RepeatCell(0,0,null,null)
+        assertTrue(RepeatNpPlanner.search(a,q,List(3){listOf(RepeatCell(100,100,1000,2000),z,z)}).isEmpty())
+    }
+    @Test fun masterCannotBeUsedTwice() {
+        val a=listOf(RepeatActor("A",100,100,true),RepeatActor("B",0,100,true),RepeatActor("C",0,100,true))
+        val z=RepeatCell(0,0,null,null)
+        assertTrue(RepeatNpPlanner.search(a,QuestWaves("test",List(3){listOf(100)}),
+            List(3){listOf(RepeatCell(100,100,90,120),z,z)}).isEmpty())
+    }
+    @Test fun queryAndPhaseIdentity() {
+        assertTrue(QuestLookup.searchUrl("A&B").endsWith("A%26B"))
+        assertFails{QuestLookup.searchUrl(" ")}
+        val hits=QuestLookup.parseSearch("""[{"id":1,"phase":2,"name":"試験","consumeType":"ap","consume":40,"spotName":"場所"}]""")
+        assertEquals(40,hits.single().ap)
+        val raw="""{"id":1,"phase":2,"name":"試験","stages":[{"wave":1,"enemies":[{"hp":1}]},{"wave":2,"enemies":[{"hp":2}]},{"wave":3,"enemies":[{"hp":3}]}]}"""
+        assertTrue(QuestLookup.parsePhase(raw,hits.single()).text.contains("ID:1 Phase:2"))
+        assertFails{QuestLookup.parsePhase(raw,hits.single().copy(phase=1))}
+    }
+}
