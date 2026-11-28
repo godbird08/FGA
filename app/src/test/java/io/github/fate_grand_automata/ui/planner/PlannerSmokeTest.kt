@@ -37,6 +37,20 @@ class PlannerSmokeTest {
         assertTrue(r.entries.any{it.contains("宝具ダメージ倍率 600.0%")})
         assertFails { AtlasSkillImport.parse(json,11,1) }
     }
+    @Test fun individualSkillLevels() {
+        val json = """{"name":"架空","id":1,"skills":[
+          {"id":11,"num":1,"name":"A","functions":[{"funcType":"gainNp","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":2000},{"Rate":1000,"Value":2100}]}]},
+          {"id":12,"num":2,"name":"B","functions":[{"funcType":"gainNp","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":3000},{"Rate":1000,"Value":3100}]}]},
+          {"id":13,"num":3,"name":"C","functions":[{"funcType":"gainNp","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":4000},{"Rate":1000,"Value":4100}]}]}
+        ],"noblePhantasms":[]}"""
+        val r = AtlasSkillImport.parse(json, AtlasSkillImport.parseLevels("2/1/2"), 1)
+        assertTrue(r.entries.any { it.contains("NPチャージ 21.0%") })
+        assertTrue(r.entries.any { it.contains("NPチャージ 30.0%") })
+        assertTrue(r.entries.any { it.contains("NPチャージ 41.0%") })
+        assertTrue(r.entries.none { it.contains("NPチャージ 31.0%") })
+        assertFails { AtlasSkillImport.parseLevels("9/0/6") }
+        assertFails { AtlasSkillImport.parseLevels("9/6") }
+    }
     @Test fun atlasLiveSamplesIfProvided() {
         val dir=System.getenv("FGA_ATLAS_FIXTURES") ?: return
         for(id in listOf(12,309)){

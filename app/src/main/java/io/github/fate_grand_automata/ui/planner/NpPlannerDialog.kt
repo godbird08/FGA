@@ -192,16 +192,16 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
     var detail by remember {mutableStateOf<AtlasSkillImport.Reference?>(null)}
     var filter by remember {mutableStateOf("")}
     var id by remember {mutableStateOf("")}
-    var sl by remember {mutableStateOf("10")}
+    var sl by remember {mutableStateOf("10/10/10")}
     var nl by remember {mutableStateOf("1")}
     fun open(url:String){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{message="ブラウザを開けません。"}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
-            val m=mode;val skill=sl.toIntOrNull();val np=nl.toIntOrNull();busy=true;message="";entries=emptyList();detail=null
+            val m=mode;val skill=sl;val np=nl.toIntOrNull();busy=true;message="";entries=emptyList();detail=null
             scope.launch{
                 try{
                     val raw=withContext(Dispatchers.IO){readBounded(requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8),12_000_000)}
-                    if(m==2)detail=withContext(Dispatchers.Default){AtlasSkillImport.parse(raw,requireNotNull(skill),requireNotNull(np))}
+                    if(m==2)detail=withContext(Dispatchers.Default){AtlasSkillImport.parse(raw,AtlasSkillImport.parseLevels(skill),requireNotNull(np))}
                     else entries=withContext(Dispatchers.Default){AtlasImport.catalog(raw,m==1)}
                     message="公開参照データ読込済（所持・強化状態未照合）"
                 }catch(e:CancellationException){throw e}catch(e:Exception){message="読込失敗："+e.message.orEmpty()}finally{busy=false}
@@ -217,7 +217,7 @@ private fun PlannerAtlasPage(onDismiss: () -> Unit) {
             Button(enabled=!busy,onClick={mode=1;picker.launch(arrayOf("*/*"))}){Text("礼装JSON読込")}
             OutlinedTextField(id,{id=it},label={Text("詳細用ID／図鑑番号")},singleLine=true,enabled=!busy)
             Button(enabled=!busy&&(id.toLongOrNull()?:0)>0,onClick={open("https://api.atlasacademy.io/nice/JP/servant/"+id.toLong())}){Text("詳細JSONを開く")}
-            OutlinedTextField(sl,{sl=it},label={Text("スキルLv 1〜10")},singleLine=true,enabled=!busy)
+            OutlinedTextField(sl,{sl=it},label={Text("スキルLv（例：9/9/6）")},singleLine=true,enabled=!busy)
             OutlinedTextField(nl,{nl=it},label={Text("宝具Lv 1〜5")},singleLine=true,enabled=!busy)
             Button(enabled=!busy,onClick={mode=2;picker.launch(arrayOf("*/*"))}){Text("詳細JSON読込")}
             Text(message)
