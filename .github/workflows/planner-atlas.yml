@@ -1,0 +1,52 @@
+name: Planner live API checks
+on:
+  push:
+    branches:
+      - planner-v4
+    paths:
+      - 'app/src/main/java/io/github/fate_grand_automata/ui/planner/**'
+      - 'app/src/test/java/io/github/fate_grand_automata/ui/planner/**'
+      - '.github/workflows/planner-atlas.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: planner-atlas-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  atlas-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: Fetch public reference samples
+        run: |
+          mkdir -p "$RUNNER_TEMP/atlas-samples"
+          for id in 12 309; do
+            curl --fail --silent --show-error --location --max-time 60 --retry 2 --max-filesize 12000000 "https://api.atlasacademy.io/nice/JP/servant/$id" -o "$RUNNER_TEMP/atlas-samples/$id.json"
+          done
+          echo "FGA_ATLAS_FIXTURES=$RUNNER_TEMP/atlas-samples" >> "$GITHUB_ENV"
+      - name: Validate live JSON
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testCiUnitTest --tests '*PlannerSmokeTest' --tests '*PlannerExtensionsTest' --rerun-tasks --stacktrace
+      - name: Print live test diagnostics
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          for p in pathlib.Path('app/build/test-results/testCiUnitTest').glob('TEST-*.xml'):
+              root = ET.parse(p).getroot()
+              for case in root.findall('testcase'):
+                  for failure in case.findall('failure'):
+                      print(case.get('name'), failure.get('message'))
+              for tag in ('system-out','system-err'):
+                  node = root.find(tag)
+                  if node is not None and node.text:
+                      print(node.text[:12000])
+          PY

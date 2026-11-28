@@ -59,9 +59,10 @@ fun PartyImagePage(battleConfigs:List<io.github.fate_grand_automata.scripts.pref
     var message by remember{mutableStateOf("")}
     var ranked by remember{mutableStateOf(emptyList<PartyImageMatch.Candidate>())}
     var saved by remember{mutableStateOf(PartyImages.entries(context).map{it.nameWithoutExtension})}
+    var confirmReplace by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
-            busy=true;message="";ranked=emptyList();bitmap=null
+            busy=true;message="";ranked=emptyList();bitmap=null;confirmReplace=false
             scope.launch{
                 try{
                     val b=withContext(Dispatchers.IO){PartyImages.read(context,uri)}
@@ -87,7 +88,7 @@ fun PartyImagePage(battleConfigs:List<io.github.fate_grand_automata.scripts.pref
                 }
             }
             Text("登録済み："+saved.joinToString(", "){it.removePrefix("party_")})
-            OutlinedTextField(slot,{slot=it},label={Text("FGOの編成スロット（1〜15）")},singleLine=true,enabled=!busy)
+            OutlinedTextField(slot,{slot=it;confirmReplace=false},label={Text("FGOの編成スロット（1〜15）")},singleLine=true,enabled=!busy)
             val matchingConfigs=battleConfigs.filter{it.party in 0..14 && it.party+1==slot.toIntOrNull()}
             Text("このスロットに指定された既存の戦闘設定（読み取り専用）")
             if(matchingConfigs.isEmpty())Text("該当なし。既存Battle Configsでパーティー番号を指定してください。")
@@ -96,6 +97,8 @@ fun PartyImagePage(battleConfigs:List<io.github.fate_grand_automata.scripts.pref
             Button(enabled=!busy&&selected!=null&&(slot.toIntOrNull()?:0) in 1..15,onClick={
                 val b=selected?:return@Button
                 val s=slot.toInt()
+                if("party_$s" in saved && !confirmReplace){confirmReplace=true;message="既存画像があります。置換する場合はもう一度押してください。";return@Button}
+                confirmReplace=false
                 busy=true
                 scope.launch{
                     try{
@@ -104,7 +107,7 @@ fun PartyImagePage(battleConfigs:List<io.github.fate_grand_automata.scripts.pref
                         message="スロット "+s+" の参照画像を端末に保存しました。既存画像は置換されます。"
                     }catch(e:CancellationException){throw e}catch(e:Exception){message="保存失敗："+e.message.orEmpty()}finally{busy=false}
                 }
-            }){Text("参照画像として登録・上書き")}
+            }){Text(if(confirmReplace)"既存画像を置換する" else "参照画像として登録")}
             Button(enabled=!busy&&(slot.toIntOrNull()?:0) in 1..15,onClick={
                 val s=slot.toInt()
                 val removed=File(PartyImages.directory(context),"party_$s.png").delete()
