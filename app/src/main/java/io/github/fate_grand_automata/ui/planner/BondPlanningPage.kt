@@ -44,7 +44,7 @@ fun BondPlanningPage(onDismiss:()->Unit) {
             Text("保存した所持・クエスト情報から前衛3騎の候補を探索。後衛は自前2騎＋フレンド1騎を想定。絆礼装・編成コストを考慮します。手動編成用でゲーム操作はしません。")
             Text("先に編成候補ページで所持データとクエストを保存してください。")
             OutlinedTextField(total,{total=it;result="";candidates=emptyList();pending=null},label={Text("編成コスト上限")},enabled=!busy,singleLine=true)
-            Text("名前|コスト|育成優先度（0〜100）。前衛候補と後衛に入れたい騎を登録。空欄は確認して入力。")
+            Text("名前|コスト|育成優先度（0〜100）。前衛候補と後衛に入れたい騎を登録。コスト空欄は探索から除外します。")
             OutlinedTextField(members,{members=it;result="";candidates=emptyList();pending=null},enabled=!busy,label={Text("サーヴァント")},modifier=Modifier.fillMaxWidth(),minLines=3)
             TextButton(enabled=!busy,onClick={eventMode=!eventMode;result="";candidates=emptyList();pending=null}){Text(if(eventMode)"イベント報酬優先：ON" else "イベント報酬優先：OFF")}
             if(eventMode)OutlinedTextField(eventName,{eventName=it;result="";candidates=emptyList();pending=null},label={Text("イベント名・対象素材1種")},enabled=!busy,singleLine=true)
@@ -64,16 +64,18 @@ fun BondPlanningPage(onDismiss:()->Unit) {
                             val quest=PlannerText.quest(source.getString("quest","").orEmpty())
                             val bm=BondPlanning.members(m);val be=BondPlanning.equipment(e,equips)
                             require(bm.map{it.name}.distinct().size==bm.size && be.map{it.name}.distinct().size==be.size)
-                            require(owned.all{a->bm.any{it.name==a.name}} && equips.all{a->be.any{it.name==a.name}}){"前衛候補すべてのコストを登録してください"}
+                            val eligible=owned.filter{a->bm.any{it.name==a.name}}
+                            val eligibleCe=equips.filter{a->be.any{it.name==a.name}}
+                            require(eligible.size>=3&&eligibleCe.isNotEmpty()){"コスト確認済みの前衛候補3騎・礼装1種以上が必要です"}
                             val drops=if(ev)be.associate{it.name to it.eventDrop} else emptyMap()
                             val matrix=if(ev)EventDamageStore(context).readMatching(source.getString("roster","").orEmpty(),source.getString("ce","").orEmpty(),source.getString("quest","").orEmpty(),en) else emptyMap()
                             val costs=bm.associate{it.name to it.cost};val ceCosts=be.associate{it.name to it.cost}
-                            val search=PartySearch.search(owned,equips,quest,eventDrops=drops,damageByEquip=matrix,frontCost={a,c->a.sumOf{costs.getValue(it.name)}+c.sumOf{ceCosts.getValue(it.name)}<=cap})
+                            val search=PartySearch.search(eligible,eligibleCe,quest,eventDrops=drops,damageByEquip=matrix,frontCost={a,c->a.sumOf{costs.getValue(it.name)}+c.sumOf{ceCosts.getValue(it.name)}<=cap})
                             val plans=search.options.mapNotNull{p->
                                 val cost=p.attackers.sumOf{a->bm.first{it.name==a.name}.cost}+p.ces.sumOf{a->be.first{it.name==a.name}.cost}
                                 if(cost>cap)null else BondPlanning.rear(p.attackers.map{it.name}.toSet(),p.ces.groupingBy{it.name}.eachCount(),bm,be,cap-cost,preferBondBonus=b,preferEvent=ev)?.let{Triple(p,it,cost)}
                             }.sortedWith(compareBy<Triple<PartyOption,BondRear,Int>>{it.first.unknownDamage}.thenByDescending{if(ev)it.second.eventDrop+it.first.ces.sumOf{ce->drops[ce.name]?:0} else 0}.thenByDescending{if(b)it.second.bonus else it.second.priority}.thenByDescending{if(b)it.second.priority else it.second.bonus})
-                            val info="探索 "+search.examined+"件 / 前衛上位10候補のみ評価 / 礼装別火力 "+matrix.size+"件反映"+(if(search.truncated)" / 探索上限到達" else "")+"\n"
+                            val info="コスト未確認除外 "+(owned.size-eligible.size)+"騎 / "+(equips.size-eligibleCe.size)+"礼装\n探索 "+search.examined+"件 / 前衛上位10候補のみ評価 / 礼装別火力 "+matrix.size+"件反映"+(if(search.truncated)" / 探索上限到達" else "")+"\n"
                             val description=info+if(plans.isEmpty())"条件内の候補なし。3T不可とは断定できません。" else plans.take(5).mapIndexed{i,(p,r,c)->
                                 "候補 "+(i+1)+" / 火力未確認 "+p.unknownDamage+" Wave\n"+
                                 p.attackers.mapIndexed{w,a->"W"+(w+1)+" "+a.name+" / "+p.ces[w].name+" / NP "+p.np.totals[w]+"%"}.joinToString("\n")+

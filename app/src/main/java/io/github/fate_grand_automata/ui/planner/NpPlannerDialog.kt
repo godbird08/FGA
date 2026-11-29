@@ -194,8 +194,8 @@ private fun PlannerPartyPage(onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("編成候補（試作）")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("前衛3騎・各1回の全体宝具・交代なし。NP未確認は0。火力は全候補礼装・敵・支援条件で成立する保守的な下限のみ入力。実際の撃破は保証しません。")
-            Text("1行1騎：名前|Lv|宝具Lv|スキル1/2/3|自己NP|魔力装填|単体付与NP|W1最低火力|W2最低火力|W3最低火力|全体付与NP（任意列）。未確認は ?。全体NPは自身を含む3騎への即時付与のみ。")
-            OutlinedTextField(roster,{roster=it;result=null},enabled=!busy,label={Text("所持アタッカー（3〜40騎）")},modifier=Modifier.fillMaxWidth(),minLines=3)
+            Text("1行1騎：名前|Lv|宝具Lv|スキル1/2/3|自己NP|魔力装填|単体付与NP|W1最低火力|W2最低火力|W3最低火力|全体付与NP（任意列）。未確認は ?。全体NPは自身を含む3騎への即時付与のみ。探索候補は負荷に応じて絞り込みます。")
+            OutlinedTextField(roster,{roster=it;result=null},enabled=!busy,label={Text("所持アタッカー（3〜500騎）")},modifier=Modifier.fillMaxWidth(),minLines=3)
             Text("1行1種：礼装名（凸状態別）|初期NP|所持枚数")
             OutlinedTextField(ce,{if(ce!=it)roster=PlannerText.clearDamage(roster);ce=it;result=null},enabled=!busy,label={Text("所持礼装")},modifier=Modifier.fillMaxWidth(),minLines=2)
             Text("クエスト名、次の3行はWave別敵HPをカンマ区切り。礼装・クエスト変更時は火力下限を消去します。")

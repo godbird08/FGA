@@ -31,7 +31,7 @@ object BondPlanning {
     }
     fun rear(frontNames:Set<String>,usedCe:Map<String,Int>,members:List<BondMember>,equipment:List<BondEquipment>,
              remainingCost:Int,slots:Int=2,preferBondBonus:Boolean=false,preferEvent:Boolean=false):BondRear? {
-        require(slots in 1..3 && remainingCost in 0..200 && members.size<=500 && equipment.size<=100)
+        require(slots in 1..3 && remainingCost in 0..200 && members.size<=500 && equipment.size<=PartySearch.MAX_CE)
         require(members.map{it.name}.distinct().size==members.size && equipment.map{it.name}.distinct().size==equipment.size)
         require(usedCe.values.all{it>=0})
         val m=choices(members.filter{it.name !in frontNames},slots,remainingCost,{it.cost},{it.priority})
@@ -51,13 +51,13 @@ object BondPlanning {
         }
         return best
     }
-    fun members(raw:String)=raw.lineSequence().filter{it.isNotBlank()&&!it.trimStart().startsWith("#")}.map{
+    fun members(raw:String)=raw.lineSequence().filter{it.isNotBlank()&&!it.trimStart().startsWith("#")}.mapNotNull{
         val f=it.split('|').map(String::trim);require(f.size==3){"サーヴァント：名前|コスト|育成優先度"}
-        BondMember(f[0],f[1].toInt(),f[2].toInt())
+        if(f[1].isBlank()||f[1]=="?")null else BondMember(f[0],f[1].toInt(),f[2].toInt())
     }.toList()
-    fun equipment(raw:String,owned:List<OwnedCe>):List<BondEquipment> = raw.lineSequence().filter{it.isNotBlank()&&!it.trimStart().startsWith("#")}.map{
+    fun equipment(raw:String,owned:List<OwnedCe>):List<BondEquipment> = raw.lineSequence().filter{it.isNotBlank()&&!it.trimStart().startsWith("#")}.mapNotNull{
         val f=it.split('|').map(String::trim);require(f.size in 3..4){"礼装：名前|コスト|絆ボーナス%|イベント1枠加算（任意）"}
         val ce=owned.singleOrNull{it.name==f[0]}?:error("所持礼装にない名前："+f[0])
-        BondEquipment(f[0],f[1].toInt(),f[2].toInt(),ce.count,f.getOrNull(3)?.toInt()?:0)
+        if(f[1].isBlank()||f[1]=="?")null else BondEquipment(f[0],f[1].toInt(),f[2].toInt(),ce.count,f.getOrNull(3)?.toInt()?:0)
     }.toList()
 }

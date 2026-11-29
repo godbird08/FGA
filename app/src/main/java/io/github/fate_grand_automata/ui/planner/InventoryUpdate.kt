@@ -32,11 +32,17 @@ object InventoryUpdate {
             val name=f[0];val a=eq[name]
             val initial=if(f[1]=="?")requireNotNull(a?.initial){"新規礼装の初期NPが必要："+name} else f[1].toInt()
             val count=if(f[2]=="?")requireNotNull(a?.count){"新規礼装の枚数が必要："+name} else f[2].toInt()
+            if(count==0){
+                require(a!=null){"未登録の礼装は削除できません："+name}
+                report+=name+"：所持 "+a.count+"枚 → 0枚（登録から削除）"
+                eq.remove(name)
+                continue
+            }
             val next=OwnedCe(name,initial,count)
             if(next!=a){report+=name+"："+(a?.let{"初期NP "+it.initial+" / "+it.count+"枚"}?:"新規")+" → 初期NP "+initial+" / "+count+"枚";eq[name]=next}
         }
         if(report.isEmpty())return InventoryDiff(roster,ce,emptyList())
-        require(sv.size<=40&&eq.size<=30){"現行編成探索の登録上限（40騎・30種）を超えています"}
+        require(sv.size<=PartySearch.MAX_SERVANTS&&eq.size<=PartySearch.MAX_CE){"所持データ登録上限（500騎・1000種）を超えています"}
         fun n(x:Int?)=x?.toString()?:"?"
         val out=sv.values.joinToString("\n"){a->listOf(a.name,a.level,a.np,a.skills,n(a.self),n(a.append),n(a.target),"?","?","?",n(a.party)).joinToString("|")}
         val outCe=eq.values.joinToString("\n"){a->a.name+"|"+a.initial+"|"+a.count}

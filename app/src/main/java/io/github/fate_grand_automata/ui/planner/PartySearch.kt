@@ -19,42 +19,75 @@ data class PartyOption(val attackers: List<OwnedAttacker>, val ces: List<OwnedCe
     val np: NpCheckResult, val unknownDamage: Int, val minMargin: Long?)
 data class SearchResult(val options: List<PartyOption>, val examined: Int, val truncated: Boolean)
 object PartySearch {
+    const val MAX_SERVANTS=500
+    const val MAX_CE=1000
+    private const val TOP_PAIRS=256
+    private data class PairOption(val a:OwnedAttacker,val ce:OwnedCe,val margin:Long?,val np:Int,val drop:Int)
     fun search(roster: List<OwnedAttacker>, ce: List<OwnedCe>, quest: QuestWaves, budget: Int = 100_000, eventDrops: Map<String,Int> = emptyMap(), damageByEquip: Map<EquipDamageKey,Int> = emptyMap(), frontCost: ((List<OwnedAttacker>,List<OwnedCe>)->Boolean)? = null): SearchResult {
-        require(roster.size in 3..40 && ce.size in 1..30 && budget in 1..100_000)
+        require(roster.size in 3..MAX_SERVANTS && ce.size in 1..MAX_CE && budget in 1..100_000)
         require(roster.map { it.name }.distinct().size == roster.size && ce.map { it.name }.distinct().size == ce.size)
-        val waves = quest.hp.map { it.maxOrNull()!! }
-        fun low(a:OwnedAttacker,c:OwnedCe,w:Int):Int? = damageByEquip[EquipDamageKey(a.name,c.name,w+1)] ?: a.lowerDamage[w]
-        val candidates = waves.mapIndexed { i, hp -> roster.filter { a -> ce.any{c->low(a,c,i)?.let { it >= hp } != false} }
-            .sortedWith(compareBy<OwnedAttacker> { it.lowerDamage[i] == null }.thenByDescending { it.lowerDamage[i] ?: 0 }) }
-        val sortedCe = ce.sortedWith(compareByDescending<OwnedCe> { eventDrops[it.name] ?: 0 }.thenByDescending { it.initial })
-        val options = mutableListOf<PartyOption>()
-        val compare = compareBy<PartyOption> { it.unknownDamage }
-            .thenByDescending { p -> p.ces.sumOf { eventDrops[it.name] ?: 0 } }
-            .thenByDescending { it.minMargin ?: Long.MIN_VALUE }.thenByDescending { it.np.totals.sum() }
-        if (ce.sumOf { it.count } < 3) return SearchResult(emptyList(), 0, false)
-        var examined = 0
-        var truncated = false
-        outer@ for (a in candidates[0]) for (b in candidates[1]) for (c in candidates[2]) {
-            if (a.name == b.name || a.name == c.name || b.name == c.name) continue
-            val party = listOf(a,b,c)
-            for (x in sortedCe) for (y in sortedCe) for (z in sortedCe) {
-                if (examined >= budget) { truncated = true; break@outer }
-                examined++
-                val equips = listOf(x,y,z)
-                if (equips.groupingBy { it.name }.eachCount().any { (name,n) -> n > ce.first { it.name == name }.count }) continue
-                if (frontCost?.invoke(party,equips)==false) continue
-                val margins = party.mapIndexed { i,s -> low(s,equips[i],i)?.toLong()?.minus(waves[i]) }
-                if(margins.any{it!=null&&it<0})continue
-                val input = party.mapIndexed { i,s -> NpInput(s.name, equips[i].initial, s.self ?: 0, s.append ?: 0, s.target ?: 0, s.party ?: 0) }
-                val np = NpCheck.calculate(input)
-                if (!np.feasible) continue
-                val option = PartyOption(party, equips, np, margins.count { it == null }, margins.filterNotNull().minOrNull())
-                options.add(option)
-                options.sortWith(compare)
-                if (options.size > 10) options.removeAt(options.lastIndex)
+        if(ce.sumOf{it.count}<3)return SearchResult(emptyList(),0,false)
+        val waves=quest.hp.map{it.maxOrNull()!!}
+        val pc=compareBy<PairOption>{it.margin==null}.thenByDescending{it.drop}
+            .thenByDescending{it.margin?:Long.MIN_VALUE}.thenByDescending{it.np}
+            .thenBy{it.a.name}.thenBy{it.ce.name}
+        val extra=roster.sortedByDescending{(it.party?:0)+(it.target?:0)}.take(3)
+        var pruned=false
+        val candidates=waves.mapIndexed{w,hp->
+            val top=java.util.PriorityQueue<PairOption>(TOP_PAIRS,pc.reversed())
+            val perAttacker=mutableListOf<PairOption>()
+            var count=0
+            for(a in roster){
+                val own=(a.self?:0)+(a.append?:0)+(a.party?:0)+(a.target?:0)
+                val optimistic=own+extra.filter{it.name!=a.name}.take(2).sumOf{(it.party?:0)+(it.target?:0)}
+                var best:PairOption?=null
+                for(c in ce){
+                    if(c.initial+optimistic<100)continue
+                    val low=damageByEquip[EquipDamageKey(a.name,c.name,w+1)]?:a.lowerDamage[w]
+                    val margin=low?.toLong()?.minus(hp)
+                    if(margin!=null&&margin<0)continue
+                    val pair=PairOption(a,c,margin,c.initial+own,eventDrops[c.name]?:0)
+                    count++
+                    if(best==null||pc.compare(pair,best)<0)best=pair
+                    if(top.size<TOP_PAIRS)top.add(pair)
+                    else if(pc.compare(pair,top.peek())<0){top.poll();top.add(pair)}
+                }
+                best?.let{perAttacker+=it}
+            }
+            val retained=(top.toList()+perAttacker).distinctBy{it.a.name to it.ce.name}.sortedWith(pc)
+            if(retained.size<count)pruned=true
+            retained
+        }
+        if(candidates.any{it.isEmpty()})return SearchResult(emptyList(),0,pruned)
+        val options=mutableListOf<PartyOption>()
+        val compare=compareBy<PartyOption>{it.unknownDamage}
+            .thenByDescending{p->p.ces.sumOf{eventDrops[it.name]?:0}}
+            .thenByDescending{it.minMargin?:Long.MIN_VALUE}.thenByDescending{it.np.totals.sum()}
+        var examined=0;var truncated=pruned
+        val (xs,ys,zs)=candidates
+        // Diagonal traversal explores all three waves rather than exhausting the budget on one first attacker.
+        outer@ for(sum in 0..xs.lastIndex+ys.lastIndex+zs.lastIndex){
+            for(i in maxOf(0,sum-ys.lastIndex-zs.lastIndex)..minOf(xs.lastIndex,sum)){
+                for(j in maxOf(0,sum-i-zs.lastIndex)..minOf(ys.lastIndex,sum-i)){
+                    val k=sum-i-j
+                    if(examined>=budget){truncated=true;break@outer}
+                    examined++
+                    val pairs=listOf(xs[i],ys[j],zs[k])
+                    val party=pairs.map{it.a}
+                    if(party.map{it.name}.distinct().size!=3)continue
+                    val equips=pairs.map{it.ce}
+                    if(equips.groupingBy{it.name}.eachCount().any{(name,n)->n>equips.first{it.name==name}.count})continue
+                    if(frontCost?.invoke(party,equips)==false)continue
+                    val np=NpCheck.calculate(party.mapIndexed{idx,s->NpInput(s.name,equips[idx].initial,s.self?:0,s.append?:0,s.target?:0,s.party?:0)})
+                    if(!np.feasible)continue
+                    val margins=pairs.map{it.margin}
+                    val option=PartyOption(party,equips,np,margins.count{it==null},margins.filterNotNull().minOrNull())
+                    options.add(option);options.sortWith(compare)
+                    if(options.size>10)options.removeAt(options.lastIndex)
+                }
             }
         }
-        return SearchResult(options.toList(), examined, truncated)
+        return SearchResult(options.toList(),examined,truncated)
     }
 }
 object PlannerText {
@@ -118,7 +151,7 @@ object PlannerBundleText {
         require(sections.size == 3) { "roster・ce・questの3セクションが必要" }
         val b = PlannerBundle(sections.getValue("[roster]").joinToString("\n"), sections.getValue("[ce]").joinToString("\n"), sections.getValue("[quest]").joinToString("\n"))
         val r = PlannerText.roster(b.roster); val e = PlannerText.ce(b.ce); PlannerText.quest(b.quest)
-        require(r.size in 3..40 && e.size in 1..30)
+        require(r.size in 3..PartySearch.MAX_SERVANTS && e.size in 1..PartySearch.MAX_CE)
         require(r.map { it.name }.distinct().size == r.size && e.map { it.name }.distinct().size == e.size)
         return b
     }
