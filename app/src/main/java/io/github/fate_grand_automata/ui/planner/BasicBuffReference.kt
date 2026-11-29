@@ -42,11 +42,11 @@ object BasicBuffReference{
         return out
     }
 }
-data class TimedCarrySkill(val label:String,val charge:Int,val buffs:List<BasicBuff>,val actor:String?=null,val slot:Int?=null,val target:String?=null){
-    init{require(label.isNotBlank()&&charge in 0..300&&(charge>0||buffs.isNotEmpty()))}
+data class TimedCarrySkill(val label:String,val charge:Int,val buffs:List<BasicBuff>,val actor:String?=null,val slot:Int?=null,val target:String?=null,val cooldown:Int?=null){
+    init{require(cooldown==null||cooldown in 1..20);require(label.isNotBlank()&&charge in 0..300&&(charge>0||buffs.isNotEmpty()))}
 }
 data class TimedCarryResult(val sequence:CarrySequence?,val limited:Boolean)
-/** Beam search of a single-carry NP-only model. Each skill can be used once; no assumed refund. */
+/** Beam search of a single-carry NP-only model. Known natural cooldowns may recur; unknown cooldowns remain single-use. No assumed cooldown reduction. */
 object TimedCarryPlanner{
     private data class Node(val wave:Int,val hp:List<Int>,val usedAt:List<Int>,val steps:List<CarryTurn>,val margin:Long,val np:Int)
     private data class Key(val wave:Int,val hp:List<Int>,val usedAt:List<Int>,val np:Int)
@@ -55,15 +55,17 @@ object TimedCarryPlanner{
         require(base.size==3&&base.indices.all{base[it].size==q.hp[it].size&&base[it].all{d->d>=0}})
         val total=skills.sumOf{it.charge}+initial
         val canRefund=refund!=null&&enemyRates!=null
+        val canReuse=skills.any{it.cooldown!=null&&it.cooldown<=5}
+        val dynamic=canRefund||canReuse
         if(canRefund)require(enemyRates!!.size==3&&enemyRates.indices.all{enemyRates[it].size==q.hp[it].size})
-        if(!canRefund&&total<300)return TimedCarryResult(null,false)
+        if(!dynamic&&total<300)return TimedCarryResult(null,false)
         val full=(1 shl skills.size)-1
         var beam=listOf(Node(0,q.hp.first(),List(skills.size){-1},emptyList(),Long.MAX_VALUE,initial))
         var visited=0;var limited=false
-        for(turn in 0 until if(canRefund)6 else minOf(6,total/100)){
+        for(turn in 0 until if(dynamic)6 else minOf(6,total/100)){
             val next=linkedMapOf<Key,Node>();val wins=mutableListOf<Node>()
             for(n in beam){
-                val used=n.usedAt.indices.filter{n.usedAt[it]>=0}.sumOf{1 shl it}
+                val used=n.usedAt.indices.filter{i->n.usedAt[i]>=0&&(skills[i].cooldown==null||turn-n.usedAt[i]<skills[i].cooldown!!)}.sumOf{1 shl it}
                 val remaining=full xor used
                 val before=n.np
                 var sub=remaining
@@ -94,7 +96,7 @@ object TimedCarryPlanner{
                         val candidate=Node(wave,if(wave==3)emptyList()else if(clear)q.hp[wave]else hp,usedAt,n.steps+step,margin,returned)
                         if(wave==3)wins+=candidate else {
                             val left=skills.indices.filter{usedAt[it]<0}.sumOf{skills[it].charge}
-                            if((canRefund&&left+returned>=100)||(!canRefund&&left>=100*(3-wave)))next.putIfAbsent(Key(wave,candidate.hp,usedAt,returned),candidate)
+                            if(canReuse||(canRefund&&left+returned>=100)||(!dynamic&&left>=100*(3-wave)))next.putIfAbsent(Key(wave,candidate.hp,usedAt,returned),candidate)
                         }
                     }
                     if(sub==0)break

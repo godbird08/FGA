@@ -17,8 +17,11 @@ class PlannedCommandTest {
         assertEquals(listOf(ServantTarget.A),action.targets)
         assertTrue(PlannedCommand.isValid(cmd))
     }
+    @Test fun acceptsRepeatedActionsAcrossTurns(){
+        assertTrue(PlannedCommand.isValid("a4,#,5,#,a6"))
+    }
     @Test fun rejectsInvalidOrRepeatedActions(){
-        for(cmd in listOf("","a4,#,a5,#,6","o14,#,5,#,6","4,#,5","4,#,5,#,j6","45,#,5,#,6"))
+        for(cmd in listOf("","aa4,#,5,#,6","o14,#,5,#,6","4,#,5","4,#,5,#,j6","45,#,5,#,6"))
             assertFalse(PlannedCommand.isValid(cmd),cmd)
     }
 }

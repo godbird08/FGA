@@ -13,7 +13,7 @@ data class SlotPlan(val quest:String,val members:List<SlotMember>,val unknownDam
         require(members.filterNot{it.support}.map{it.name}.distinct().size==5)
         require(unknownDamage in 0..3&&cost in 0..200&&drop in 0..600&&rearBond in 0..300)
         require(command.isEmpty()||PlannedCommand.isValid(command))
-        require(steps.size<=24&&steps.all{it.length<=1000}&&model.length<=1000)
+        require(steps.size<=60&&steps.all{it.length<=1000}&&model.length<=1000)
         require(event.length<=300&&targets.size<=3&&targets.all{it.length<=700}&&created>0)
     }
     fun checklist(slot:Int):List<String>{

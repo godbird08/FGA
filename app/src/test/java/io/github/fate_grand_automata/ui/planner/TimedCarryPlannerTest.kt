@@ -11,6 +11,16 @@ class TimedCarryPlannerTest{
         val short=buff.copy(buffs=listOf(BasicBuff(3,"self","upAtk",100.0,1)))
         assertNull(TimedCarryPlanner.search(q,d,100,charge+short).sequence)
     }
+    @Test fun naturalCooldownAllowsReuseOnlyWhenReady(){
+        val q=QuestWaves("Q",listOf(listOf(300),listOf(100),listOf(200)))
+        val damage=List(3){listOf(100)}
+        val sk=listOf(TimedCarrySkill("S1",100,emptyList(),cooldown=5),TimedCarrySkill("S2",100,emptyList()),TimedCarrySkill("S3",100,emptyList()),TimedCarrySkill("S4",100,emptyList()))
+        assertNull(TimedCarryPlanner.search(q,damage,100,sk).sequence)
+        val p=TimedCarryPlanner.search(q,damage,100,sk+TimedCarrySkill("S5",100,emptyList())).sequence
+        assertEquals(6,p?.turns?.size)
+        val r=TimedCarryPlanner.search(q,damage,100,sk.mapIndexed{i,s->if(i==0)s.copy(cooldown=4)else s}+TimedCarrySkill("S5",0,listOf(BasicBuff(1,"self","upDropnp",10.0,1)))).sequence
+        assertEquals(6,r?.turns?.size)
+    }
     @Test fun cardBuffMatchesOnlyItsColor(){
         val d=List(3){listOf(80)}
         val skills=listOf(TimedCarrySkill("S1",100,emptyList()),TimedCarrySkill("S2",100,emptyList()),TimedCarrySkill("S3",0,listOf(BasicBuff(3,"self","cardArts",30.0,3))))

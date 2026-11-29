@@ -60,7 +60,7 @@ object IntegratedCarrySearch{
         val effects=s.charge.effects.filter{it.skill==n};val buffs=s.buffs.filter{it.slot==n}
         fun applies(target:String)=target in setOf("ptOne","ptAll")||(target=="self"&&s.name==carry)||(target=="ptOther"&&s.name!=carry)
         val value=effects.filter{applies(it.target)}.sumOf{it.percent};val b=buffs.filter{applies(it.target)}
-        if(value==0&&b.isEmpty())null else TimedCarrySkill(s.name+" S"+n+(if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})" → "+carry else ""),value,b,s.name,n,if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})carry else null)
+        if(value==0&&b.isEmpty())null else TimedCarrySkill(s.name+" S"+n+(if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})" → "+carry else ""),value,b,s.name,n,if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})carry else null,s.charge.cooldowns.getOrNull(n-1))
     }
     fun find(refs:List<IntegratedAutoPlan.Reference>,ces:List<OwnedCe>,q:QuestWaves,enemies:List<AtlasImport.EnemyReference>,
              supports:List<CarrySupport>,members:List<BondMember>,equipment:List<BondEquipment>,cap:Int,event:String,bondFirst:Boolean):Result{
@@ -94,7 +94,7 @@ object IntegratedCarrySearch{
                     if(sequence!=null)fronts+=Front(a,c,x,y,front,sequence)
                     if(sequence==null||sequence.turns.size>3){
                         val sk=timed(own,a.name)+timed(x,a.name)+timed(y,a.name)
-                        if((sk.any{it.buffs.isNotEmpty()}&&sk.sumOf{it.charge}+c.initial+(a.append?:0)>=300)||refund!=null){
+                        if((sk.any{it.buffs.isNotEmpty()}&&sk.sumOf{it.charge}+c.initial+(a.append?:0)>=300)||refund!=null||sk.any{it.cooldown!=null&&it.cooldown<=5}){
                             val rank=damage.indices.minOf{w->damage[w].zip(q.hp[w]).minOf{(d,h)->d.toDouble()/h}}*(1+sk.flatMap{it.buffs}.sumOf{it.percent}/100)
                             attempts+=Attempt(a,c,x,y,front,damage,sk,rank,r.card,refund,rates)
                         }
@@ -128,7 +128,7 @@ object IntegratedCarrySearch{
                         PlannedTurn(turn.wave,turn.charges.map{charge->PlannedSkill(lineup.take(3).indexOfFirst{it.name==charge.actor},requireNotNull(charge.slot),charge.target?.let{target->lineup.take(3).indexOfFirst{it.name==target}})},0)
                     })}.getOrDefault("")
                     val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(2).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
-                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。公開敵補正がある場合は非オーバーキルNP回収も試算。CT再使用・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
+                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。公開敵補正がある場合は非オーバーキルNP回収も試算。自然CT再使用を試算、CT短縮・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
                     out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
                     out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
                     if(out.size>5)out.removeAt(out.lastIndex)

@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /** Explicitly chosen skill versions only. A read-only reference, not proof of owned upgrades. */
 data class ChargeEffect(val skill: Int, val skillId: Long, val target: String, val percent: Int)
-data class ChargeReference(val name: String, val effects: List<ChargeEffect>, val omitted: List<String>, val levels: List<Int>) {
+data class ChargeReference(val name: String, val effects: List<ChargeEffect>, val omitted: List<String>, val levels: List<Int>,val cooldowns:List<Int?> = List(3){null}) {
     val self: Int get() = effects.filter { it.target == "self" }.sumOf { it.percent }
     val party: Int get() = effects.filter { it.target == "ptAll" }.sumOf { it.percent }
     val target: Int? get() = effects.filter { it.target == "ptOne" }.let { if (it.size <= 1) it.sumOf { e -> e.percent } else null }
@@ -26,12 +26,14 @@ object AtlasChargeReference {
         require(skills.length() <= 100)
         val effects = mutableListOf<ChargeEffect>()
         val omitted = mutableListOf<String>()
+        val cooldowns=mutableListOf<Int?>()
         for (slot in 1..3) {
             val matches = (0 until skills.length()).map { skills.getJSONObject(it) }.filter {
                 it.optInt("num") == slot && it.getLong("id") == ids[slot-1]
             }
             require(matches.size == 1) { "スキル $slot のIDが一致しません" }
             val skill = matches.single()
+            cooldowns+=skill.optJSONArray("coolDown")?.optInt(levels[slot-1]-1,-1)?.takeIf{it in 1..20}
             val fs = skill.getJSONArray("functions")
             require(fs.length() <= 200)
             for (j in 0 until fs.length()) {
@@ -58,6 +60,6 @@ object AtlasChargeReference {
                 } else effects += ChargeEffect(slot,ids[slot-1],target,raw/100)
             }
         }
-        return ChargeReference(name,effects.toList(),omitted.toList(),levels.toList())
+        return ChargeReference(name,effects.toList(),omitted.toList(),levels.toList(),cooldowns.toList())
     }
 }

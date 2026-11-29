@@ -85,3 +85,37 @@ jobs:
                   for key,n in [(key,n) for key,n in counter.most_common() if key[0]==kind][:6]:
                       print(n,key,samples[key])
           PY
+
+      - name: Inspect enemy NP rate and cooldown fields
+        run: |
+          python3 - "$RUNNER_TEMP/servants.json" <<'PY'
+          import json,sys,urllib.request
+          data=json.load(open(sys.argv[1]))
+          for x in data[:8]:
+              print("COOLDOWNS",x.get("name"),[(s.get("id"),s.get("coolDown")) for s in x.get("skills",[])][:6])
+          base="https://api.atlasacademy.io"
+          def get(path):
+              with urllib.request.urlopen(base+path,timeout=30) as r:
+                  return json.load(r)
+          hits=get("/basic/JP/quest/phase/search?name=%E5%AE%9D%E7%89%A9%E5%BA%AB%E3%81%AE%E6%89%89%E3%82%92%E9%96%8B%E3%81%91")
+          for h in sorted(hits,key=lambda x:(x["id"],x["phase"]),reverse=True)[:12]:
+              try:
+                  path="/nice/JP/quest/%s/%s"%(h["id"],h["phase"])
+                  x=get(path)
+                  stages=x.get("stages",[])
+                  if any(not s.get("enemies") for s in stages) and len(x.get("availableEnemyHashes",[]))==1:
+                      x=get(path+"?hash="+x["availableEnemyHashes"][0])
+                      stages=x.get("stages",[])
+                  if len(stages)!=3 or any(not s.get("enemies") for s in stages):continue
+                  print("QUEST",h["id"],h["phase"],x.get("name"))
+                  for s in stages:
+                      e=s["enemies"][0]
+                      print("ENEMY KEYS",sorted(e))
+                      print("ENEMY RATES",json.dumps({k:e.get(k) for k in ("tdRate","serverMod","enemyScript","enemyInfo","className","traits","script","misc")},ensure_ascii=False)[:12000])
+                      print("SVT KEYS",sorted((e.get("svt") or {}).keys()))
+                  break
+              except Exception as exc:
+                  print("QUEST PROBE",str(exc))
+          else:
+              raise SystemExit("No public 3-wave enemy sample")
+          PY
