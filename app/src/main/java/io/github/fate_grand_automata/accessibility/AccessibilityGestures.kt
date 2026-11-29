@@ -148,6 +148,7 @@ class AccessibilityGestures @Inject constructor(
 
     private suspend fun performGesture(StrokeDesc: GestureDescription.StrokeDescription): Boolean {
         val service = checkNotNull(TapperService.instance) { "Accessibility disconnected; stopped." }
+        check(service.foregroundFgo) { "FGO foreground not confirmed; stopped to prevent unintended touches." }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val power = service.getSystemService(PowerManager::class.java)
             check(power == null || power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) {

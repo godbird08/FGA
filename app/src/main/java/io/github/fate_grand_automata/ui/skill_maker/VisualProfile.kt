@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.fate_grand_automata.ui.planner.SlotPlanStore
+import io.github.fate_grand_automata.ui.planner.PlannerText
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,6 +34,7 @@ class VisualProfileStore(context:Context){
             VisualProfile(x.getString("name"),x.getString("detail"),x.getString("portrait"),List(3){j->x.getJSONArray("skills").getString(j)},List(3){j->x.getJSONArray("effects").getString(j)},List(3){j->x.optJSONArray("icons")?.optString(j).orEmpty()})
         }
     }.getOrElse{List(3){VisualProfile()}}
+    fun matching(name:String):List<VisualProfile> = if(name.isBlank())emptyList() else prefs.all.keys.flatMap{read(it)}.filter{it.name==name && (it.skills.any{v->v.isNotBlank()}||it.portrait.isNotBlank())}.map{it.copy(detail="")}.distinct()
     fun save(id:String,profiles:List<VisualProfile>){
         require(profiles.size==3)
         val a=JSONArray(profiles.map{p->JSONObject().put("name",p.name).put("detail",p.detail).put("portrait",p.portrait).put("skills",JSONArray(p.skills)).put("effects",JSONArray(p.effects)).put("icons",JSONArray(p.icons))})
@@ -52,6 +54,8 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
     var selected by remember{mutableStateOf(0)}
     var message by remember{mutableStateOf("")}
     var publicLookup by remember{mutableStateOf(false)}
+    val profileStore=remember(context){VisualProfileStore(context)}
+    val owned=remember(context){runCatching{PlannerText.roster(context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE).getString("roster","").orEmpty())}.getOrDefault(emptyList())}
     fun update(i:Int,p:VisualProfile){profiles=profiles.toMutableList().also{it[i]=p}}
     if(publicLookup) AtlasVisualDialog(profiles[selected],onApply={next->update(selected,next);publicLookup=false},onDismiss={publicLookup=false})
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -77,7 +81,15 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
             Row{(0..2).forEach{i->TextButton(onClick={selected=i}){Text(if(selected==i)"● 前衛 "+(i+1) else "前衛 "+(i+1))}}}
             val p=profiles[selected]
             VisualPortrait(p)
-            TextButton(onClick={publicLookup=true}){Text("図鑑番号から画像・スキル取得")}
+            TextButton(onClick={publicLookup=true}){Text("名前・図鑑番号から画像・スキル取得")}
+            owned.singleOrNull{it.name==p.name}?.let{a->
+                TextButton(onClick={update(selected,p.copy(detail="Lv."+a.level+" / 宝具"+a.np+" / "+a.skills))}){Text("保存済み所持Lv・宝具・スキルLvを読込")}
+            }
+            val matches=remember(p.name){profileStore.matching(p.name)}
+            if(matches.isNotEmpty())Text("他の戦闘設定の表示情報を再利用（強化状態を確認）")
+            matches.take(10).forEachIndexed{i,old->
+                TextButton(onClick={update(selected,old.copy(detail=p.detail));message="表示情報を再利用しました。保存前に強化状態を確認してください。"}){Text("候補 "+(i+1)+"："+old.skills.joinToString(" / "))}
+            }
             TextButton(onClick={picker.launch(arrayOf("image/*"))}){Text("顔画像を選択")}
             TextButton(onClick={update(selected,p.copy(portrait=""))}){Text("画像を解除")}
             OutlinedTextField(p.name,{update(selected,if(it==p.name)p else VisualProfile(name=it.take(100)))},label={Text("名前")},singleLine=true)

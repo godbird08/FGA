@@ -25,10 +25,10 @@ class TapperService : AccessibilityService() {
     override fun onServiceConnected() {
         Timber.i("Accessibility Service bound to system")
 
-        // We only want events from FGO
-        serviceInfo = serviceInfo.apply {
-            packageNames = GameServers.packageNames.keys.toTypedArray()
-        }
+        // Observe only window-state events to stop gestures after a window switch.
+        // Do not retain or log non-FGO package names or inspect window contents.
+        foregroundFgo = false
+        serviceInfo = serviceInfo.apply { packageNames = null }
 
         instance = this
 
@@ -38,6 +38,7 @@ class TapperService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         Timber.i("Accessibility Service unbind")
         Toast.makeText(this, "FGA Accessibility stopped", Toast.LENGTH_SHORT).show()
+        foregroundFgo = false
         instance = null
 
         return super.onUnbind(intent)
@@ -48,6 +49,9 @@ class TapperService : AccessibilityService() {
      * Only packages in [GameServers.packageNames] are detected, so unlisted FGO versions and FGO
      * running inside an app cloner leave this null.
      */
+    @Volatile var foregroundFgo: Boolean = false
+        private set
+
     var detectedFgoServer: GameServer? = null
         private set
 
@@ -61,9 +65,9 @@ class TapperService : AccessibilityService() {
         when (event?.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val foregroundAppName = event.packageName?.toString()
-                    ?: return
-
-                GameServers.fromPackageName(foregroundAppName)?.let { server ->
+                val server = foregroundAppName?.let { GameServers.fromPackageName(it) }
+                foregroundFgo = server != null
+                server?.let { server ->
                     Timber.d("Detected FGO: $server")
 
                     detectedFgoServer = server
@@ -74,5 +78,5 @@ class TapperService : AccessibilityService() {
         }
     }
 
-    override fun onInterrupt() {}
+    override fun onInterrupt() { foregroundFgo = false }
 }
