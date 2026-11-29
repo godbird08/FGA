@@ -15,6 +15,17 @@ class TimedCarryPlannerTest{
         val raw="""{"skills":[{"id":1,"num":1,"functions":[{"funcType":"addState","funcTargetTeam":"playerAndEnemy","funcTargetType":"self","buffs":[{"type":"upAtk","tvals":[],"vals":[{"id":3004,"name":"buffPositiveEffect"},{"id":3027,"name":"buffAtkUp"}]}],"svals":[{"Rate":1000,"Value":300,"Turn":3,"Count":-1}]}]}]}"""
         val a=OwnedAttacker("A",1,1,"1/1/1",0,0,0,List(3){null})
         assertEquals(30.0,BasicBuffReference.inspect(a,org.json.JSONObject(raw)).single().percent)
+
         assertTrue(BasicBuffReference.inspect(a,org.json.JSONObject(raw.replace("\"tvals\":[]","\"tvals\":[1]"))).isEmpty())
+        val x=org.json.JSONObject(raw)
+        val fs=x.getJSONArray("skills").getJSONObject(0).getJSONArray("functions")
+        val buff=fs.getJSONObject(0).getJSONArray("buffs").getJSONObject(0)
+        buff.put("script",org.json.JSONObject("""{"ProgressSelfTurn":1}"""))
+        assertEquals(30.0,BasicBuffReference.inspect(a,x).single().percent)
+        buff.getJSONObject("script").put("UnknownCondition",1)
+        assertTrue(BasicBuffReference.inspect(a,x).isEmpty())
+        buff.put("script",org.json.JSONObject("""{"ProgressSelfTurn":1}"""))
+        fs.put(org.json.JSONObject("""{"funcType":"addState","funcTargetType":"self","funcTargetTeam":"playerAndEnemy","buffs":[{"type":"donotNoble"}]}"""))
+        assertTrue(BasicBuffReference.inspect(a,x).isEmpty())
     }
 }

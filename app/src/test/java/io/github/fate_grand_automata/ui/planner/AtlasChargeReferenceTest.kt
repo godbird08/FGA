@@ -34,6 +34,16 @@ class AtlasChargeReferenceTest {
         assertFails { PlannerText.applyChargeReference(input.replace("2/1/1","1/1/1"),ref) }
         assertFails { PlannerText.applyChargeReference(input.replace("架空","違う"),ref) }
     }
+    @Test fun enemyChargeBarIsNotPlayerNp(){
+        val root=org.json.JSONObject(fixture)
+        val fs=root.getJSONArray("skills").getJSONObject(0).getJSONArray("functions")
+        fs.put(org.json.JSONObject("""{"funcType":"hastenNpturn","funcTargetType":"self","funcTargetTeam":"enemy","svals":[{"Rate":1000,"Value":2}]}"""))
+        val r=AtlasChargeReference.inspect(root.toString(),listOf(2,1,1),listOf(11L,12L,13L))
+        assertEquals(30,r.self)
+        assertTrue(r.canTransfer)
+        fs.put(org.json.JSONObject("""{"funcType":"hastenNpturn","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":2}]}"""))
+        assertTrue(!AtlasChargeReference.inspect(root.toString(),listOf(2,1,1),listOf(11L,12L,13L)).canTransfer)
+    }
     @Test fun uncertainEffectsAreNotCounted() {
         val r=AtlasChargeReference.inspect(fixture.replace("\"Rate\":1000","\"Rate\":500"),listOf(2,1,1),listOf(11L,12L,13L))
         assertEquals(0,r.self)

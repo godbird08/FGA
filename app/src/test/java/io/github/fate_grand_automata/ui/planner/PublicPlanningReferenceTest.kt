@@ -52,6 +52,7 @@ class PublicPlanningReferenceTest {
         println("Extra class accepted: $extraUsable")
         println("NP omissions: "+omissions.entries.sortedByDescending{it.value}.take(25))
         println("Timed buff schemas: "+buffSchemas.entries.sortedByDescending{it.value}.take(12))
-        assertTrue(usable>0,"No supported reference from live catalog: $reasons")
+        assertTrue(usable>38,"NP compatibility regression: $usable, $reasons")
+        assertTrue(buffCount>0,"No timed buffs recognized from public catalog")
     }
 }

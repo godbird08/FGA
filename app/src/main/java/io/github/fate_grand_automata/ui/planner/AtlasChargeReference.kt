@@ -33,6 +33,8 @@ object AtlasChargeReference {
                 val f = fs.getJSONObject(j)
                 val type = f.getString("funcType")
                 if (type != "gainNp") {
+                    // The same skill may have an enemy-only charge-bar counterpart (not NP gauge).
+                    if (PlannerSkillSafety.isEnemyCharge(f)) continue
                     if (type.contains("Np",true)) omitted += "S$slot: $type（未対応）"
                     continue
                 }

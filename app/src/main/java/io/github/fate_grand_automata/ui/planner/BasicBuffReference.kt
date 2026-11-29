@@ -18,7 +18,9 @@ object BasicBuffReference{
             val fs=s.optJSONArray("functions")?:continue
             val functions=(0 until fs.length()).map{fs.getJSONObject(it)}
             // Do not model skills with known resource loss, party changes or transformations.
-            if(functions.any{it.optString("funcType") in setOf("lossNp","lossHp","lossHpPer","withdraw","replaceMember","transformServant","changeServant","movePosition","instantDeath")})continue
+            if(!PlannerSkillSafety.usable(functions))continue
+            if(functions.any{it.optString("funcType").contains("Np",true)&&it.optString("funcType")!="gainNp"&&!PlannerSkillSafety.isEnemyCharge(it)})continue
+            val before=out.size
             for(f in functions){
                 if(f.optString("funcType")!="addState"||f.optString("funcTargetTeam") !in setOf("player","playerAndEnemy"))continue
                 val target=f.optString("funcTargetType");if(target !in setOf("self","ptAll","ptOne"))continue
@@ -27,7 +29,9 @@ object BasicBuffReference{
                 if(buffs.length()!=1)continue
                 val b=buffs.getJSONObject(0);val type=b.optString("type")
                 if(type !in setOf("upAtk","upNpdamage"))continue
-                if(!listOf("tvals","ckSelfIndv","ckOpIndv","script").all{empty(b,it)})continue
+                if(!listOf("tvals","ckSelfIndv","ckOpIndv").all{empty(b,it)})continue
+                val script=b.optJSONObject("script")
+                if(!empty(b,"script")&&(script==null||script.keys().asSequence().toSet()!=setOf("ProgressSelfTurn")||script.optInt("ProgressSelfTurn",-1)!=1))continue
                 val tags=b.optJSONArray("vals")
                 if(!empty(b,"vals")&&(tags==null||(0 until tags.length()).any{i->val tag=tags.optJSONObject(i);tag==null||tag.optLong("id")<=0||tag.optString("name") !in setOf("buffPositiveEffect","buffIncreaseDamage","buffAtkUp","buffNpDamageUp")}))continue
                 val v=f.optJSONArray("svals")?.optJSONObject(levels[n-1]-1)?:continue
@@ -35,6 +39,10 @@ object BasicBuffReference{
                 val raw=v.optInt("Value",-1);val turns=v.optInt("Turn",-1)
                 if(v.optInt("Rate",-1)!=1000||v.optInt("Count",0)!=-1||raw !in 1..1000||turns !in 1..6)continue
                 out+=BasicBuff(n,target,type,raw/10.0,turns)
+            }
+            // Do not emit a skill without its required target selection.
+            if(functions.any{it.optString("funcTargetType")=="ptOne"&&it.optString("funcTargetTeam")!="enemy"}&&out.drop(before).none{it.target=="ptOne"}&&functions.none{it.optString("funcType")=="gainNp"&&it.optString("funcTargetType")=="ptOne"&&it.optString("funcTargetTeam")=="player"}){
+                while(out.size>before)out.removeAt(out.lastIndex)
             }
         }
         return out

@@ -69,7 +69,7 @@ object IntegratedAutoPlan {
         for(n in chargeSlots){
             val s=skills.first{it.getLong("id")==ids[n-1]&&it.optInt("num")==n}
             val fs=objects(s.getJSONArray("functions"))
-            require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition","lossHp","lossHpPer","instantDeath")}){"配置・HP変化スキル"}
+            require(PlannerSkillSafety.usable(fs)){"NP付与スキルに未対応のデメリット・配置変化"}
             require(fs.none{it.optString("funcTargetType")=="ptOne"}||ref.effects.any{it.skill==n&&it.target=="ptOne"}){"別対象の選択が必要"}
         }
         return ref
