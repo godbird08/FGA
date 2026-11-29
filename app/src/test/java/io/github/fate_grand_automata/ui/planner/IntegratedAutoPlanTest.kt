@@ -3,6 +3,20 @@ import org.json.JSONObject
 import kotlin.test.*
 class IntegratedAutoPlanTest{
     private fun sv(name:String,id:Int)=JSONObject("""{"id":$id,"name":"$name","className":"saber","attribute":"man","cost":3,"atkBase":1000,"atkGrowth":[1000],"skills":[{"id":11,"num":1,"functions":[{"funcType":"gainNp","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":10000}]}]},{"id":12,"num":2,"functions":[]},{"id":13,"num":3,"functions":[]}],"noblePhantasms":[{"id":14,"card":"buster","functions":[{"funcType":"damageNp","funcTargetType":"enemyAll","funcTargetTeam":"playerAndEnemy","svals":[{"Rate":1000,"Value":6000}]}]}]}""")
+    @Test fun acceptsAtlasNumericAndNamedNpCards(){
+        val a=OwnedAttacker("A",1,1,"1/1/1",null,0,null,List(3){null})
+        for((id,card) in listOf(1 to NpCard.ARTS,2 to NpCard.BUSTER,3 to NpCard.QUICK)){
+            val x=sv("A",1)
+            val np=x.getJSONArray("noblePhantasms").getJSONObject(0)
+            for(raw in listOf<Any>(id,id.toString(),card.name.lowercase())){
+                np.put("card",raw)
+                assertEquals(card,IntegratedAutoPlan.reference(a,x).card)
+            }
+        }
+        val x=sv("A",1)
+        x.getJSONArray("noblePhantasms").getJSONObject(0).put("card",4)
+        assertFails{IntegratedAutoPlan.reference(a,x)}
+    }
     @Test fun integratedFromOwnedToSlotAndSteps(){
         val names=listOf("A","B","C","D","E")
         val roster=names.map{OwnedAttacker(it,1,1,"1/1/1",null,0,null,List(3){null})}

@@ -71,7 +71,14 @@ object IntegratedAutoPlan {
         val nps=objects(x.getJSONArray("noblePhantasms")).filter{a.details.npId==null||it.optLong("id")==a.details.npId}.distinctBy{it.getLong("id")}
         require(nps.size==1){"宝具強化・再臨状態未確定"}
         val np=nps.single()
-        val card=NpCard.valueOf(np.getString("card").uppercase(java.util.Locale.ROOT))
+        // Atlas compact/public exports may use numeric card IDs; live nice responses use names.
+        // NiceCard.json: 1=Arts, 2=Buster, 3=Quick. Reject unknown values rather than guess.
+        val card=when(np.optString("card").lowercase(java.util.Locale.ROOT)){
+            "1","arts"->NpCard.ARTS
+            "2","buster"->NpCard.BUSTER
+            "3","quick"->NpCard.QUICK
+            else->error("宝具カード種別未対応")
+        }
         val fs=objects(np.getJSONArray("functions"))
         val damaging=fs.filter{it.optString("funcType").startsWith("damageNp")}
         require(damaging.size==1){"通常全体宝具以外"}
