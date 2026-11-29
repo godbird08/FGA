@@ -7,15 +7,27 @@ import org.json.JSONObject
  * The model intentionally omits buffs, refund, passive/conditional effects and gimmicks. */
 object IntegratedAutoPlan {
     data class Reference(val attacker:OwnedAttacker,val baseAtk:Int,val clazz:String,val attribute:String,
-        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList())
-    data class Catalog(val servants:List<JSONObject>,val equipment:List<JSONObject>,val generated:Long)
+        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val classData:ClassReference?=null)
+    data class ClassReference(val attack:Map<String,Int>,val relation:Map<String,Map<String,Int>>){
+        fun rate(c:String):Double?=attack[c]?.takeIf{it in 100..2000}?.div(1000.0)
+        fun affinity(a:String,e:String):Double?=relation[a]?.get(e)?.takeIf{it in 0..5000}?.div(1000.0)
+        fun supports(c:String)=rate(c)!=null&&relation[c]?.isNotEmpty()==true
+    }
+    data class Catalog(val servants:List<JSONObject>,val equipment:List<JSONObject>,val generated:Long,val classData:ClassReference?=null)
+    private fun intMap(x:JSONObject)=x.keys().asSequence().mapNotNull{k->(x.opt(k) as? Number)?.toInt()?.let{k to it}}.toMap()
+    private fun classReference(x:JSONObject):ClassReference{
+        val rows=x.getJSONObject("relation")
+        val ref=ClassReference(intMap(x.getJSONObject("attack")),rows.keys().asSequence().associateWith{k->intMap(rows.getJSONObject(k))})
+        require(ref.rate("saber")==1.0&&ref.affinity("saber","lancer")==2.0&&ref.affinity("berserker","foreigner")==0.5){"公開クラス相性データ不整合"}
+        return ref
+    }
     data class Candidate(val plan:SlotPlan,val margin:Long?,val turns:Int=3,val bonus:Int=plan.rearBond)
     data class Result(val candidates:List<Candidate>,val examined:Int,val limited:Boolean,val notes:List<String>)
     private fun objects(a:JSONArray)=List(a.length()){a.getJSONObject(it)}
     fun catalog(raw:String):Catalog{
         require(raw.length<=45_000_000)
         val x=JSONObject(raw);require(x.getInt("version")==1)
-        return Catalog(objects(x.getJSONArray("servants")),objects(x.getJSONArray("equipment")),x.getLong("generated"))
+        return Catalog(objects(x.getJSONArray("servants")),objects(x.getJSONArray("equipment")),x.getLong("generated"),x.optJSONObject("classes")?.let{classReference(it)})
     }
     private fun exact(entries:List<JSONObject>,name:String,id:Long?):JSONObject? =
         entries.singleOrNull{if(id!=null)it.optLong("id")==id else it.optString("name")==name}
@@ -62,9 +74,9 @@ object IntegratedAutoPlan {
         }
         return ref
     }
-    fun reference(a:OwnedAttacker,x:JSONObject):Reference{
+    fun reference(a:OwnedAttacker,x:JSONObject,classData:ClassReference?=null):Reference{
         require(x.optString("name")==a.name){"名前不一致"}
-        val clazz=x.getString("className");require(clazz in classes){"未対応クラス"}
+        val clazz=x.getString("className");require(classData?.supports(clazz)?: (clazz in classes)){"未対応クラス"}
         val attr=x.getString("attribute");require(attribute(attr,attr)!=null){"属性不明"}
         val atk=requireNotNull(growth(x,a.level)){"ATK成長値なし"}
         val ref=chargeReference(a,x)
@@ -91,12 +103,13 @@ object IntegratedAutoPlan {
         require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition")}){"退場・交代宝具"}
         val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else if(it==10)20 else 9+it}
         return Reference(a.copy(self=ref.self,party=ref.party,target=ref.target,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
-            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x))
+            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x),classData)
     }
     fun damage(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):List<Int>?{
-        val classAtk=when(r.clazz){"archer"->0.95;"lancer"->1.05;"caster","assassin"->0.9;"berserker"->1.1;else->1.0}
+        val classAtk=if(r.classData!=null)r.classData.rate(r.clazz)?:return null else when(r.clazz){"archer"->0.95;"lancer"->1.05;"caster","assassin"->0.9;"berserker"->1.1;else->1.0}
         return enemies.map{e->
-            val aff=affinity(r.clazz,e.clazz?:return null)?:return null
+            val enemy=e.clazz?:return null
+            val aff=(if(r.classData!=null)r.classData.affinity(r.clazz,enemy) else affinity(r.clazz,enemy))?:return null
             val attr=attribute(r.attribute,e.attribute?:return null)?:return null
             NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
@@ -123,7 +136,7 @@ object IntegratedAutoPlan {
         val drops=equipment.associate{it.name to it.eventDrop}
         val references=owned.mapNotNull{a->
             val x=exact(catalog.servants,a.name,a.details.id)
-            val r=runCatching{reference(a,requireNotNull(x){"公開名/ID未一致"})}.getOrElse{
+            val r=runCatching{reference(a,requireNotNull(x){"公開名/ID未一致"},catalog.classData)}.getOrElse{
                 notes+=a.name+"："+it.message.orEmpty();null
             }
             r?.let{v->allMembers.singleOrNull{it.name==a.name}?.let{v.copy(attacker=v.attacker.copy(details=v.attacker.details.copy(cost=it.cost)))}}

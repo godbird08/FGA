@@ -15,7 +15,21 @@ def load(path):
     if not isinstance(data,list): raise ValueError("expected public list")
     return data
 
-def main(svt,eq,out):
+def class_reference(rates,relations):
+    def read_map(path):
+        p=pathlib.Path(path)
+        if p.stat().st_size>2_000_000: raise ValueError("class reference too large")
+        d=json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(d,dict): raise ValueError("expected class reference map")
+        return d
+    ar={k:v for k,v in read_map(rates).items() if type(v) is int and 100<=v<=2000}
+    rel={k:{e:v for e,v in row.items() if type(v) is int and 0<=v<=5000}
+         for k,row in read_map(relations).items() if isinstance(row,dict)}
+    if ar.get("saber")!=1000 or rel.get("saber",{}).get("lancer")!=2000 or rel.get("berserker",{}).get("foreigner")!=500:
+        raise ValueError("unexpected class reference schema")
+    return {"attack":ar,"relation":rel}
+
+def main(svt,eq,out,rates=None,relations=None):
     servants=[]
     for x in load(svt):
         if x.get("type") not in ("normal","heroine"): continue
@@ -32,7 +46,11 @@ def main(svt,eq,out):
         equipment.append(e)
     if not (100<=len(servants)<=1500 and 100<=len(equipment)<=10000):
         raise ValueError("unexpected catalog size")
-    raw=json.dumps({"version":1,"generated":int(time.time()),"servants":servants,"equipment":equipment},ensure_ascii=False,separators=(",",":"))
+    data={"version":1,"generated":int(time.time()),"servants":servants,"equipment":equipment}
+    if rates and relations:
+        data["classes"]=class_reference(rates,relations)
+        print("class reference",len(data["classes"]["attack"]),len(data["classes"]["relation"]))
+    raw=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     if len(raw.encode())>45_000_000: raise ValueError("compact reference too large")
     pathlib.Path(out).write_text(raw,encoding="utf-8")
     print("reference",len(servants),len(equipment),len(raw.encode()))

@@ -46,7 +46,10 @@ jobs:
           for kind in servant equip; do
             curl --fail --silent --show-error --compressed --max-time 180 --retry 2 --max-filesize 180000000 "https://api.atlasacademy.io/export/JP/nice_$kind.json" -o "$RUNNER_TEMP/nice_$kind.json"
           done
-          python3 local-planner/build_reference.py "$RUNNER_TEMP/nice_servant.json" "$RUNNER_TEMP/nice_equip.json" app/src/main/assets/planner_reference.json
+          for kind in NiceClassAttackRate NiceClassRelation; do
+            curl --fail --silent --show-error --compressed --max-time 60 --retry 2 --max-filesize 2000000 "https://api.atlasacademy.io/export/JP/$kind.json" -o "$RUNNER_TEMP/$kind.json"
+          done
+          python3 local-planner/build_reference.py "$RUNNER_TEMP/nice_servant.json" "$RUNNER_TEMP/nice_equip.json" app/src/main/assets/planner_reference.json "$RUNNER_TEMP/NiceClassAttackRate.json" "$RUNNER_TEMP/NiceClassRelation.json"
           echo "FGA_PUBLIC_REFERENCE=$GITHUB_WORKSPACE/app/src/main/assets/planner_reference.json" >> "$GITHUB_ENV"
       - name: Compile and test Android sources
         run: ./gradlew :scripts:test :app:testCiUnitTest :app:assembleDebug --stacktrace

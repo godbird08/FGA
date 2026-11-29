@@ -17,6 +17,18 @@ class IntegratedAutoPlanTest{
         x.getJSONArray("noblePhantasms").getJSONObject(0).put("card",4)
         assertFails{IntegratedAutoPlan.reference(a,x)}
     }
+    @Test fun publicClassMatrixAllowsExtraClassesAndRejectsUnknown(){
+        val a=OwnedAttacker("A",1,1,"1/1/1",null,0,null,List(3){null})
+        val matrix=IntegratedAutoPlan.ClassReference(mapOf("alterEgo" to 1000),mapOf("alterEgo" to mapOf("caster" to 1500)))
+        val x=sv("A",1).put("className","alterEgo")
+        val r=IntegratedAutoPlan.reference(a,x,matrix)
+        assertEquals(1.5,matrix.affinity("alterEgo","caster"))
+        assertNull(matrix.affinity("alterEgo","unknown"))
+        val ce=OwnedCe("CE",0,1,CeDetails(cost=1,atk=0))
+        assertNotNull(IntegratedAutoPlan.damage(r,ce,listOf(AtlasImport.EnemyReference(1,"E",100,"caster","man",null))))
+        assertNull(IntegratedAutoPlan.damage(r,ce,listOf(AtlasImport.EnemyReference(1,"E",100,"unknown","man",null))))
+        assertFails{IntegratedAutoPlan.reference(a,x)}
+    }
     @Test fun integratedFromOwnedToSlotAndSteps(){
         val names=listOf("A","B","C","D","E")
         val roster=names.map{OwnedAttacker(it,1,1,"1/1/1",null,0,null,List(3){null})}

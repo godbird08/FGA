@@ -71,3 +71,9 @@ Galaxy S25: 既存設定を保持した更新インストール、FGOとFGAの�
 - 本コミットで通知の「FGA 完全停止」、ホームの完全停止ボタン、周回終了結果を閉じた後の完全停止オプション（初期OFF）を追加。既存の通常停止を変更しない。Android AccessibilityService.disableSelf() を使用し、FGA以外の権限を変更しない。キャプチャ同意トークンを破棄し既存の runner onDestroy による停止を利用。周回終了時は録画終了を待つ。再開は既存の設定導線。ゲーム・決済アプリを検出/改変しない。
 - 本コミットの自動ビルドと Galaxy S25 実機で通知停止・結果画面を閉じた後の停止・録画終了・再開・プランナー単独利用・PayPay起動を確認すること。端末上で権限OFFを確認するまで完了扱いしない。手動完全停止時の録画/ダイアログ終了競合も要確認。クイック設定タイルは未実装。
 - FGO利用規約第15条を確認（https://www.fate-go.jp/info/userpolicy/index.html）。結果の不正操作等を禁止しており、画面操作も許諾を保証できないため新規のゲーム編成自動変更は追加せず、手動の画像付き支援に限定する。Android API: https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#disableSelf()
+
+## クラス相性参照・実データ診断
+- 1b28f7e20dd807b4f412eb53cd9f6f7ec106fbb5: preview 46257863816 成功、live API 46257863832 成功。artifact 15309051199（ZIP、125425466 bytes）。実データ479騎・2721礼装、34/479対応、時限バフ0。除外は条件付き・未対応NP効果257、通常全体宝具以外80、未対応クラス108。
+- fd5dc332f319f960f47a3352cb410f549b50a10e: 完全停止を追加。preview 46258111060 実行中（確認時）。実機未確認。
+- 本コミット: JP公開 NiceClassAttackRate.json / NiceClassRelation.json をCIで取得、整合性検査し同梱。クラス補正と敵相性を参照し、未知値は拒否。旧カタログ互換。合成の追加クラステストと実データ検査、NP除外とバフ構造の内訳を追加。新コードCI未確認。
+- 次は planner-build の結果・実データ対応数・NP omissions・Timed buff schemas を確認。失敗時は最初のエラーを修正。AtlasChargeReference.kt / BasicBuffReference.kt の実データ対応、CE効果・NP回収、強化状態・連携・実機確認を継続。既存テスト無効化なし。

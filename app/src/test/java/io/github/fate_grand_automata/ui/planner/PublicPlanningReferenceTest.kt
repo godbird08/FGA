@@ -7,7 +7,13 @@ class PublicPlanningReferenceTest {
         val path=System.getenv("FGA_PUBLIC_REFERENCE")?:return
         val c=IntegratedAutoPlan.catalog(File(path).readText())
         assertTrue(c.servants.size>=100);assertTrue(c.equipment.size>=100)
+        val matrix=assertNotNull(c.classData,"Public class matrix missing")
+        assertEquals(1.5,matrix.affinity("alterEgo","caster"))
+        assertNull(matrix.affinity("alterEgo","not_a_class"))
         var usable=0
+        var extraUsable=0
+        val omissions=mutableMapOf<String,Int>()
+        val buffSchemas=mutableMapOf<String,Int>()
         var known=0
         var buffCount=0
         val reasons=mutableMapOf<String,Int>()
@@ -19,14 +25,33 @@ class PublicPlanningReferenceTest {
             if(np<=0)return@forEach
             val a=OwnedAttacker(x.getString("name"),1,1,"1/1/1",null,0,null,List(3){null},details=ServantDetails(skillIds=ids,npId=np))
             known++
-            runCatching{IntegratedAutoPlan.reference(a,x)}.onSuccess{usable++}.onFailure{e->
+            runCatching{IntegratedAutoPlan.reference(a,x,matrix)}.onSuccess{r->
+                usable++
+                if(r.clazz !in setOf("saber","archer","lancer","rider","caster","assassin","berserker"))extraUsable++
+            }.onFailure{e->
                 val reason=e.message?:e.javaClass.simpleName
                 reasons[reason]=(reasons[reason]?:0)+1
             }
             buffCount+=BasicBuffReference.inspect(a,x).size
+            runCatching{AtlasChargeReference.inspect(x.toString(),listOf(1,1,1),ids.filterNotNull())}.getOrNull()?.omitted?.forEach{o->
+                val key=o.substringAfter(": ")
+                omissions[key]=(omissions[key]?:0)+1
+            }
+            for(i in 0 until skills.length()){
+                val fs=skills.optJSONObject(i)?.optJSONArray("functions")?:continue
+                for(j in 0 until fs.length()){
+                    val f=fs.getJSONObject(j);val b=f.optJSONArray("buffs")?.optJSONObject(0)?:continue
+                    if(b.optString("type") !in setOf("upAtk","upNpdamage"))continue
+                    val key=listOf(f.optString("funcTargetType"),f.optString("funcTargetTeam"),b.optString("vals"),b.optString("script"),f.optJSONArray("svals")?.optJSONObject(0)?.keys()?.asSequence()?.sorted()?.toList().toString()).joinToString(" | ")
+                    buffSchemas[key]=(buffSchemas[key]?:0)+1
+                }
+            }
         }
         println("Public catalog reference accepted "+usable+" / "+known+" sample configurations")
         println("Recognized timed buff effects: $buffCount; exclusions: $reasons")
+        println("Extra class accepted: $extraUsable")
+        println("NP omissions: "+omissions.entries.sortedByDescending{it.value}.take(25))
+        println("Timed buff schemas: "+buffSchemas.entries.sortedByDescending{it.value}.take(12))
         assertTrue(usable>0,"No supported reference from live catalog: $reasons")
     }
 }
