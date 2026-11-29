@@ -17,7 +17,7 @@ fun CoreReadinessPage(configs:List<IBattleConfig>,onDismiss:()->Unit){
     val items=listOf(
         "FGO上のクエストが正しい",
         "前衛・後衛・礼装・魔術礼装が予定と一致",
-        "フレンドは後衛にいる",
+        "フレンドの位置・強化版・スキルLv・礼装が予定と一致",
         "周回上限を1周に設定（検証時）",
         "AP回復と自動撤退を無効にした（検証時）",
         "スキル・対象・宝具の順番を確認"

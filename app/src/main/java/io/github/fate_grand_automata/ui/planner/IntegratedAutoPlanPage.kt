@@ -22,17 +22,22 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
     var event by remember{mutableStateOf(false)}
     var bond by remember{mutableStateOf(prefs.getBoolean("bonus_first",false))}
     var busy by remember{mutableStateOf(false)}
+    var friend by remember{mutableStateOf(runCatching{FriendSupportSpec.decode(prefs.getString("friend_support","").orEmpty())}.getOrNull())}
+    var showFriend by remember{mutableStateOf(false)}
     var result by remember{mutableStateOf<IntegratedAutoPlan.Result?>(null)}
     var pending by remember{mutableStateOf<SlotPlan?>(null)}
     var message by remember{mutableStateOf("")}
+    if(showFriend)FriendSupportDialog(friend,onSave={spec->friend=spec;prefs.edit().putString("friend_support",spec?.encode().orEmpty()).apply();result=null;pending=null;showFriend=false},onDismiss={showFriend=false})
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("自動編成・3〜6T試算")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("保存済み所持情報と公開クエスト、APK同梱の公開参照を使用。前衛各1回の通常全体宝具、または攻撃役1騎＋支援2騎の連射を比較。後衛2騎＋フレンド。スキルNPと基本火力を自動試算。ゲーム操作は行いません。")
+            Text("保存済み所持情報と公開クエスト、APK同梱の公開参照を使用。前衛各1回の通常全体宝具、または攻撃役1騎＋支援2騎の連射を比較。フレンドは後衛または指定した前衛支援役。スキルNPと基本火力を自動試算。ゲーム操作は行いません。")
             Text(source.getString("quest","").orEmpty().ifBlank{"先にクエスト検索から敵情報を保存"})
             OutlinedTextField(cap,{cap=it;result=null;pending=null},enabled=!busy,label={Text("編成コスト上限")},singleLine=true)
             TextButton(enabled=!busy,onClick={event=!event;result=null;pending=null}){Text(if(event)"保存済みイベント加算を利用（特効倍率は未対応）" else "通常周回")}
             TextButton(enabled=!busy,onClick={bond=!bond;result=null;pending=null}){Text(if(bond)"後衛：絆礼装優先" else "後衛：育成優先")}
+            TextButton(enabled=!busy,onClick={showFriend=true}){Text(friend?.let{"前衛フレンド候補: "+it.name+" "+it.levels.joinToString("/")}?: "前衛フレンド候補を指定（任意）")}
             Button(enabled=!busy,onClick={
+                val selectedFriend=friend
                 val max=cap;val ev=event;val b=bond;busy=true;result=null;pending=null;message=""
                 scope.launch{
                     try{
@@ -45,7 +50,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
                             val members=runCatching{BondPlanning.members(prefs.getString("members","").orEmpty())}.getOrDefault(emptyList())
                             val equips=runCatching{BondPlanning.equipment(prefs.getString("ce","").orEmpty(),e)}.getOrDefault(emptyList())
                             val en=if(ev)prefs.getString("event_name","").orEmpty().also{require(it.isNotBlank()){"イベント名・報酬設定を先に保存"}} else ""
-                            IntegratedAutoPlan.search(r,e,q,enemies,catalog,max.toInt(),members,equips,en,b)
+                            IntegratedAutoPlan.search(r,e,q,enemies,catalog,max.toInt(),members,equips,en,b,listOfNotNull(selectedFriend))
                         }
                         prefs.edit().putString("cost",max).apply()
                     }catch(e:CancellationException){throw e}catch(e:Exception){message="計算不可："+e.message.orEmpty()}finally{busy=false}
@@ -57,7 +62,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
                 OutlinedTextField(slot,{slot=it;pending=null},label={Text("保存先 PARTY 1〜15")},singleLine=true)
                 r.candidates.forEachIndexed{i,c->
                     Text("候補 "+(i+1)+" / "+c.turns+"T / 基本火力余裕 "+(c.margin?:"未確認")+" / コスト "+c.plan.cost)
-                    c.plan.members.forEachIndexed{j,m->Text((j+1).toString()+" "+m.name+" / "+m.ce.ifBlank{"礼装なし"})}
+                    c.plan.members.forEachIndexed{j,m->Text((j+1).toString()+" "+(if(m.support)"【フレンド】" else "")+m.name+" / "+m.ce.ifBlank{"礼装なし"})}
                     c.plan.steps.forEach{Text(it)}
                     Button(enabled=(slot.toIntOrNull()?:0) in 1..15,onClick={pending=c.plan}){Text("この候補を保存先へ割当")}
                 }

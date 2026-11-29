@@ -75,8 +75,8 @@ fun PartySlotPlanPage(onDismiss:()->Unit){
                                 p.members.map{m->
                                     val a=roster.singleOrNull{it.name==m.name}
                                     val c=ce.singleOrNull{it.name==m.ce}
-                                    PlanningVisualReference.portrait(context,PlanningVisualReference.servant(catalog,m.name,a?.details?.id)) to
-                                        PlanningVisualReference.portrait(context,PlanningVisualReference.ce(catalog,m.ce,c?.details?.id))
+                                    PlanningVisualReference.portrait(context,PlanningVisualReference.servant(catalog,m.name,m.svtId?:a?.details?.id.takeUnless{m.support})) to
+                                        PlanningVisualReference.portrait(context,PlanningVisualReference.ce(catalog,m.ce,c?.details?.id.takeUnless{m.support}))
                                 }
                             }
                         }catch(e:CancellationException){throw e}catch(e:Exception){message="画像取得失敗："+e.message.orEmpty()}finally{imageBusy=false}
@@ -88,7 +88,7 @@ fun PartySlotPlanPage(onDismiss:()->Unit){
                             if(pair.first.isNotBlank())AsyncImage(model=android.net.Uri.parse(pair.first),contentDescription=m.name,modifier=Modifier.size(42.dp))
                             if(pair.second.isNotBlank())AsyncImage(model=android.net.Uri.parse(pair.second),contentDescription=m.ce,modifier=Modifier.size(42.dp))
                         }
-                        Column{Text((i+1).toString()+" "+m.name);Text(m.ce.ifBlank{"礼装なし"})}
+                        Column{Text((i+1).toString()+" "+(if(m.support)"【フレンド】" else "")+m.name);Text(m.ce.ifBlank{"礼装なし"})}
                     }
                 }
                 p.checklist(slot).forEachIndexed{i,line->

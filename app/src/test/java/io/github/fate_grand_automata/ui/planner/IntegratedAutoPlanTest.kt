@@ -29,6 +29,27 @@ class IntegratedAutoPlanTest{
         assertNull(IntegratedAutoPlan.damage(r,ce,listOf(AtlasImport.EnemyReference(1,"E",100,"unknown","man",null))))
         assertFails{IntegratedAutoPlan.reference(a,x)}
     }
+    @Test fun borrowedFrontSupportUsesNoOwnedCostOrCe(){
+        val names=listOf("A","B","C","D","E")
+        val roster=names.map{OwnedAttacker(it,1,1,"1/1/1",null,0,null,List(3){null})}
+        val catalog=names.mapIndexed{i,n->sv(n,i+1)}
+        val friend=sv("B",2)
+        val own=friend.getJSONArray("skills").getJSONObject(0).getJSONArray("functions").getJSONObject(0)
+        own.put("funcTargetType","ptOne")
+        val ce=listOf(OwnedCe("CE",100,1,CeDetails(cost=1,atk=0)))
+        val q=QuestWaves("Q",List(3){listOf(100)})
+        val enemies=(1..3).map{AtlasImport.EnemyReference(it,"E",100,"lancer","man",null)}
+        val cat=IntegratedAutoPlan.Catalog(catalog.map{if(it.optLong("id")==2L)friend else it},emptyList(),1)
+        val spec=FriendSupportSpec(2,"B",listOf(1,1,1),listOf(11L,12L,13L),"external CE")
+        assertEquals(spec,FriendSupportSpec.decode(spec.encode()))
+        val r=IntegratedAutoPlan.search(roster,ce,q,enemies,cat,16,emptyList(),emptyList(),friends=listOf(spec))
+        val plan=r.candidates.first{it.plan.members.take(3).any{m->m.support}}.plan
+        assertEquals(16,plan.cost)
+        assertEquals("external CE",plan.members.single{it.support}.ce)
+        assertEquals(1,plan.members.count{it.ce=="CE"})
+        assertTrue(PlannedCommand.isValid(plan.command))
+        assertEquals(plan,SlotPlanCodec.decode(SlotPlanCodec.encode(plan)))
+    }
     @Test fun integratedFromOwnedToSlotAndSteps(){
         val names=listOf("A","B","C","D","E")
         val roster=names.map{OwnedAttacker(it,1,1,"1/1/1",null,0,null,List(3){null})}

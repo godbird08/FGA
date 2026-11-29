@@ -117,7 +117,7 @@ object IntegratedAutoPlan {
     fun margin(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):Long? =
         damage(r,ce,enemies)?.zip(enemies)?.minOfOrNull{(d,e)->d.toLong()-e.hp}
     fun search(owned:List<OwnedAttacker>,ces:List<OwnedCe>,quest:QuestWaves,enemies:List<AtlasImport.EnemyReference>,
-               catalog:Catalog,cap:Int,bondMembers:List<BondMember>,bondEquipment:List<BondEquipment>,event:String="",bondFirst:Boolean=false):Result{
+               catalog:Catalog,cap:Int,bondMembers:List<BondMember>,bondEquipment:List<BondEquipment>,event:String="",bondFirst:Boolean=false,friends:List<FriendSupportSpec> = emptyList()):Result{
         require(cap in 1..200)
         require((1..3).all{w->enemies.filter{it.wave==w}.map{it.hp}==quest.hp[w-1]}){"公開敵情報とHPが一致しません"}
         val notes=mutableListOf<String>()
@@ -154,7 +154,10 @@ object IntegratedAutoPlan {
             val m=allMembers.singleOrNull{it.name==a.name}?:return@mapNotNull null
             runCatching{CarrySupport(a.name,m.cost,chargeReference(a,x),BasicBuffReference.inspect(a,x))}.getOrNull()
         }
-        val carry=IntegratedCarrySearch.find(references,allCe,quest,enemies,support,allMembers,equipment,cap,event,bondFirst)
+        val borrowed=friends.take(10).mapNotNull{f->
+            runCatching{f.asSupport(requireNotNull(exact(catalog.servants,f.name,f.id)))}.getOrElse{notes+="フレンド "+f.name+"："+it.message.orEmpty();null}
+        }
+        val carry=IntegratedCarrySearch.find(references,allCe,quest,enemies,support+borrowed,allMembers,equipment,cap,event,bondFirst)
         if(references.size<3)return Result(carry.candidates,carry.examined,carry.limited,notes+listOf("各1宝具の攻撃役3騎不足。連射候補のみ評価"))
         val ranked=references.sortedByDescending{it.baseAtk*it.multiplier*it.card.factor+1000*((it.attacker.self?:0)+(it.attacker.party?:0))}
         val selected=ranked.take(60)

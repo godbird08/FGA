@@ -1,6 +1,6 @@
 package io.github.fate_grand_automata.ui.planner
 
-data class CarrySupport(val name:String,val cost:Int,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList())
+data class CarrySupport(val name:String,val cost:Int,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val friend:FriendSupportSpec?=null)
 data class CarryCharge(val label:String,val percent:Int,val actor:String?=null,val slot:Int?=null,val target:String?=null){
     init{require(label.isNotBlank()&&percent in 0..300)}
 }
@@ -79,14 +79,15 @@ object IntegratedCarrySearch{
             val others=supports.filter{it.name!=a.name&&timed(it,a.name).isNotEmpty()}
                 .sortedWith(compareByDescending<CarrySupport>{charges(it,a.name).sumOf{c->c.percent}}.thenBy{it.cost})
             if(others.size>10)limited=true
-            val pool=others.take(10)
-            val pairs=pool.flatMapIndexed{i,x->pool.drop(i+1).map{y->x to y}}
+            val pool=(others.filter{it.friend==null}.take(10)+others.filter{it.friend!=null}.take(3)).distinctBy{it.name}
+            val pairs=pool.flatMapIndexed{i,x->pool.drop(i+1).filter{y->x.friend==null||y.friend==null}.map{y->x to y}}
                 .sortedWith(compareByDescending<Pair<CarrySupport,CarrySupport>>{charges(it.first,a.name).sumOf{c->c.percent}+charges(it.second,a.name).sumOf{c->c.percent}}.thenBy{it.first.cost+it.second.cost})
-            if(pairs.size>12)limited=true
+            val topPairs=(pairs.filter{it.first.friend!=null||it.second.friend!=null}.take(4)+pairs.take(12)).distinct()
+            if(pairs.size>topPairs.size)limited=true
             for(c in ce){
                 val damage=(1..3).map{w->IntegratedAutoPlan.damage(r,c,enemies.filter{it.wave==w})?:emptyList()}
                 if(damage.any{it.isEmpty()})continue
-                for((x,y) in pairs.take(12)){
+                for((x,y) in topPairs){
                     examined++
                     val front=own.cost+x.cost+y.cost+c.details.cost!!
                     if(front>cap)continue
@@ -117,18 +118,29 @@ object IntegratedCarrySearch{
         if(chosen.size<fronts.size)limited=true
         for(f in chosen){
             val (a,c,x,y,front,sequence,timed)=f
-                    val rear=BondPlanning.rear(setOf(a.name,x.name,y.name),mapOf(c.name to 1),members,equipment,cap-front,
-                        preferBondBonus=bondFirst,preferEvent=event.isNotBlank(),equipmentSlots=4)?:continue
+                    val ownSupports=listOf(x,y).filter{it.friend==null}
+                    val borrowed=listOf(x,y).any{it.friend!=null}
+                    val rearSlots=if(borrowed)3 else 2
+                    val rear=BondPlanning.rear((listOf(a.name)+ownSupports.map{it.name}).toSet(),mapOf(c.name to 1),members,equipment,cap-front,
+                        slots=rearSlots,preferBondBonus=bondFirst,preferEvent=event.isNotBlank(),equipmentSlots=4)?:continue
                     val e=rear.equipment
-                    val lineup=listOf(SlotMember(a.name,c.name),SlotMember(x.name,e.getOrNull(0)?.name.orEmpty()),SlotMember(y.name,e.getOrNull(1)?.name.orEmpty()))+
-                        rear.members.mapIndexed{i,m->SlotMember(m.name,e.getOrNull(i+2)?.name.orEmpty())}+SlotMember("フレンド（後衛）","要確認",true)
+                    var eqIndex=0
+                    val supportMembers=listOf(x,y).map{s->
+                        val friend=s.friend
+                        if(friend!=null)SlotMember(friend.name,friend.ce.ifBlank{"要確認"},true,friend.id,friend.skillIds,friend.levels)
+                        else SlotMember(s.name,e.getOrNull(eqIndex++)?.name.orEmpty())
+                    }
+                    val lineup=listOf(SlotMember(a.name,c.name))+supportMembers+
+                        rear.members.mapIndexed{i,m->SlotMember(m.name,e.getOrNull(i+eqIndex)?.name.orEmpty())}+
+                        (if(borrowed)emptyList()else listOf(SlotMember("フレンド（後衛）","要確認",true)))
+                    val actors=listOf(a.name,x.name,y.name)
                     val steps=sequence.turns.flatMapIndexed{i,turn->turn.charges.map{"T"+(i+1)+" W"+turn.wave+" "+it.label+(if(it.percent>0)"（NP+"+it.percent+"%）" else "")}+
                         ("T"+(i+1)+" W"+turn.wave+" "+a.name+" 宝具（計算NP "+turn.np+"% / 回収 "+turn.refund+"%）")}
                     val command=runCatching{PlannedCommand.encode(sequence.turns.map{turn->
-                        PlannedTurn(turn.wave,turn.charges.map{charge->PlannedSkill(lineup.take(3).indexOfFirst{it.name==charge.actor},requireNotNull(charge.slot),charge.target?.let{target->lineup.take(3).indexOfFirst{it.name==target}})},0)
+                        PlannedTurn(turn.wave,turn.charges.map{charge->PlannedSkill(actors.indexOf(charge.actor),requireNotNull(charge.slot),charge.target?.let{target->actors.indexOf(target)})},0)
                     })}.getOrDefault("")
-                    val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(2).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
-                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。公開敵補正がある場合は非オーバーキルNP回収も試算。自然CT再使用を試算、CT短縮・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
+                    val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(eqIndex).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
+                        (if(borrowed)"フレンド前衛（指定強化版・Lv・実際の借用を確認）。 " else "")+if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。公開敵補正がある場合は非オーバーキルNP回収も試算。自然CT再使用を試算、CT短縮・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
                     out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
                     out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
                     if(out.size>5)out.removeAt(out.lastIndex)
