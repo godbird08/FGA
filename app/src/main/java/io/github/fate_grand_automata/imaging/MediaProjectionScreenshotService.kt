@@ -1,6 +1,7 @@
 package io.github.fate_grand_automata.imaging
 
 import android.annotation.SuppressLint
+import android.os.SystemClock
 import android.content.Context
 import android.graphics.PixelFormat
 import android.hardware.display.VirtualDisplay
@@ -60,6 +61,7 @@ class MediaProjectionScreenshotService(
      * frame has already been captured straight off the reader.
      */
     private var hasFrame = false
+    private val freshness = CaptureFreshness(30_000L)
 
     init {
         imageReader.setOnImageAvailableListener(
@@ -119,7 +121,14 @@ class MediaProjectionScreenshotService(
              * Nothing new since the last call, which just means the screen didn't change.
              * [bufferMat] still holds the previous frame.
              */
-            ?: return
+            ?: run {
+                // A static display can legitimately return null, but an indefinitely old
+                // buffer cannot be trusted. Stop rather than act on it.
+                if (!freshness.canReuse(SystemClock.elapsedRealtime())) {
+                    throw KnownException(KnownException.Reason.NoScreenshotReceived)
+                }
+                return
+            }
 
         image.use {
             val plane = it.planes[0]
@@ -135,6 +144,7 @@ class MediaProjectionScreenshotService(
         }
 
         hasFrame = true
+        freshness.received(SystemClock.elapsedRealtime())
     }
 
     /**

@@ -21,6 +21,11 @@ class Refill @Inject constructor(
      */
     private fun refillOnce() {
         val perServerConfigPref = prefs.selectedServerConfigPref
+        if (!ResourceSafety.allowsRefill(perServerConfigPref.resources)) {
+            throw AutoBattle.BattleExitException(AutoBattle.ExitReason.Unexpected(
+                IllegalStateException("Saint Quartz AP refill is disabled in the planner build. Choose apples or refill manually.")
+            ))
+        }
 
         if (perServerConfigPref.resources.isNotEmpty()
             && timesRefilled < perServerConfigPref.currentAppleCount
