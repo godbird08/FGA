@@ -61,9 +61,11 @@ fun NpPlannerDialog(onDismiss: () -> Unit, battleConfigs: () -> List<io.github.f
         16 -> PartySlotPlanPage { page = 0 }
         17 -> EventDamagePage { page = 0 }
         18 -> ExtendedTurnPage { page = 0 }
+        19 -> IntegratedAutoPlanPage { page = 0 }
         else -> AlertDialog(onDismissRequest = onDismiss, title = { Text("周回編成プランナー（試作）") }, text = {
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("オフライン計算・公開データ参照。実際の撃破は保証しません。")
+                Button(onClick = { page = 19 }) { Text("所持＋公開データから自動編成（基本3T）") }
                 Button(onClick = { page = 11 }) { Text("基本周回・開始前チェック") }
                 Button(onClick = { page = 9 }) { Text("編成画像の登録・照合") }
                 Button(onClick = { page = 10 }) { Text("周回履歴") }

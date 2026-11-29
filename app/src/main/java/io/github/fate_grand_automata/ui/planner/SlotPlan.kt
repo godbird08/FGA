@@ -6,12 +6,13 @@ data class SlotMember(val name:String,val ce:String,val support:Boolean=false){
     init{require(name.isNotBlank()&&name.length<=300&&ce.length<=300)}
 }
 data class SlotPlan(val quest:String,val members:List<SlotMember>,val unknownDamage:Int,val cost:Int,
-                    val event:String,val drop:Int,val rearBond:Int,val targets:List<String>,val created:Long){
+                    val event:String,val drop:Int,val rearBond:Int,val targets:List<String>,val created:Long,val steps:List<String> = emptyList(),val model:String = ""){
     init{
         require(quest.isNotBlank()&&quest.length<=500&&members.size==6)
         require(members.count{it.support}==1&&members.last().support)
         require(members.filterNot{it.support}.map{it.name}.distinct().size==5)
         require(unknownDamage in 0..3&&cost in 0..200&&drop in 0..600&&rearBond in 0..300)
+        require(steps.size<=24&&steps.all{it.length<=1000}&&model.length<=1000)
         require(event.length<=300&&targets.size<=3&&targets.all{it.length<=700}&&created>0)
     }
     fun checklist(slot:Int):List<String>{
@@ -25,16 +26,16 @@ object SlotPlanCodec{
     fun encode(p:SlotPlan):String=JSONObject().apply{
         put("version",1);put("quest",p.quest);put("unknownDamage",p.unknownDamage);put("cost",p.cost)
         put("event",p.event);put("drop",p.drop);put("rearBond",p.rearBond);put("created",p.created)
-        put("targets",JSONArray(p.targets))
+        put("targets",JSONArray(p.targets));put("steps",JSONArray(p.steps));put("model",p.model)
         put("members",JSONArray(p.members.map{m->JSONObject().put("name",m.name).put("ce",m.ce).put("support",m.support)}))
     }.toString()
     fun decode(raw:String):SlotPlan{
         require(raw.length<=30_000)
         val x=JSONObject(raw);require(x.getInt("version")==1)
-        val a=x.getJSONArray("members");val t=x.getJSONArray("targets")
+        val a=x.getJSONArray("members");val t=x.getJSONArray("targets");val s=x.optJSONArray("steps")?:JSONArray()
         require(a.length()==6&&t.length()<=3)
         return SlotPlan(x.getString("quest"),(0 until a.length()).map{i->a.getJSONObject(i).let{SlotMember(it.getString("name"),it.getString("ce"),it.getBoolean("support"))}},
             x.getInt("unknownDamage"),x.getInt("cost"),x.getString("event"),x.getInt("drop"),x.getInt("rearBond"),
-            (0 until t.length()).map{t.getString(it)},x.getLong("created"))
+            (0 until t.length()).map{t.getString(it)},x.getLong("created"),(0 until s.length()).map{s.getString(it)},x.optString("model"))
     }
 }

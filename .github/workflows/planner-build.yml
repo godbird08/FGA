@@ -40,6 +40,13 @@ jobs:
           test "$(git hash-object "$dst/jpn.traineddata")" = c4178f89991bde90b7fdc647e3e1901868423bd0
           curl --fail --silent --show-error --max-time 30 --retry 2 --max-filesize 20000 "$base/LICENSE" -o app/src/main/assets/TESSDATA_FAST_LICENSE.txt
           test "$(git hash-object app/src/main/assets/TESSDATA_FAST_LICENSE.txt)" = d645695673349e3947e8e5ae42332d0ac3164cd7
+      - name: Prepare compact public planning reference
+        run: |
+          set -euo pipefail
+          for kind in servant equip; do
+            curl --fail --silent --show-error --compressed --max-time 180 --retry 2 --max-filesize 180000000 "https://api.atlasacademy.io/export/JP/nice_$kind.json" -o "$RUNNER_TEMP/nice_$kind.json"
+          done
+          python3 local-planner/build_reference.py "$RUNNER_TEMP/nice_servant.json" "$RUNNER_TEMP/nice_equip.json" app/src/main/assets/planner_reference.json
       - name: Compile and test Android sources
         run: ./gradlew :scripts:test :app:testCiUnitTest :app:assembleDebug --stacktrace
       - name: Collect preview APK and checksums

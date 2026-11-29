@@ -61,6 +61,11 @@ fun PartySlotPlanPage(onDismiss:()->Unit){
                     Row{Checkbox(checked=i in checked,onCheckedChange={yes->checked=if(yes)checked+i else checked-i});Text(line)}
                 }
                 if(p.targets.isNotEmpty())Text("単体NP付与候補："+p.targets.joinToString("、"))
+                if(p.model.isNotBlank())Text(p.model)
+                if(p.steps.isNotEmpty()){
+                    Text("戦闘手順案（手動確認・操作用）")
+                    SelectionContainer{Text(p.steps.joinToString("\n"))}
+                }
                 SelectionContainer{Text(p.checklist(slot).joinToString("\n"))}
                 Button(enabled=checked.size==p.checklist(slot).size,onClick={
                     message=if(store.markReviewed(slot,p))"確認を記録しました" else "計画が変更されました。再確認してください"

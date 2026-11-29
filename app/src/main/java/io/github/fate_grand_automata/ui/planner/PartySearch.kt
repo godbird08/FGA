@@ -54,7 +54,10 @@ object PartySearch {
                 }
                 best?.let{perAttacker+=it}
             }
-            val retained=(top.toList()+perAttacker).distinctBy{it.a.name to it.ce.name}.sortedWith(pc)
+            val leaders=perAttacker.sortedWith(pc)
+            val keys=leaders.map{it.a.name to it.ce.name}.toHashSet()
+            // Preserve distinct attackers early even when equal-score CE variants dominate.
+            val retained=leaders+top.toList().filter{(it.a.name to it.ce.name) !in keys}.sortedWith(pc)
             if(retained.size<count)pruned=true
             retained
         }
