@@ -11,7 +11,7 @@ data class CarrySequence(val turns:List<CarryTurn>,val margin:Long)
 object CarrySequencePlanner{
     fun search(q:QuestWaves,damage:List<List<Int>>,initial:Int,charges:List<CarryCharge>):CarrySequence?{
         require(damage.size==3&&damage.indices.all{damage[it].size==q.hp[it].size})
-        require(initial in 0..300&&charges.size<=9&&damage.flatten().all{it>=0})
+        require(initial in 0..300&&charges.size<=12&&damage.flatten().all{it>=0})
         val waves=mutableListOf<Int>()
         var margin=Long.MAX_VALUE
         for(w in 0..2){
@@ -63,7 +63,7 @@ object IntegratedCarrySearch{
         if(value==0&&b.isEmpty())null else TimedCarrySkill(s.name+" S"+n+(if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})" → "+carry else ""),value,b,s.name,n,if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})carry else null,s.charge.cooldowns.getOrNull(n-1))
     }
     fun find(refs:List<IntegratedAutoPlan.Reference>,ces:List<OwnedCe>,q:QuestWaves,enemies:List<AtlasImport.EnemyReference>,
-             supports:List<CarrySupport>,members:List<BondMember>,equipment:List<BondEquipment>,cap:Int,event:String,bondFirst:Boolean):Result{
+             supports:List<CarrySupport>,members:List<BondMember>,equipment:List<BondEquipment>,cap:Int,event:String,bondFirst:Boolean,master:CarrySupport?=null,mystic:MysticCodeSpec?=null):Result{
         val drops=equipment.associate{it.name to it.eventDrop}
         val selected=refs.sortedByDescending{it.baseAtk*it.multiplier*it.card.factor}.take(12)
         val ce=ces.sortedWith(compareByDescending<OwnedCe>{it.initial}.thenByDescending{it.details.atk?:0}.thenByDescending{drops[it.name]?:0}.thenBy{it.details.cost}).take(8)
@@ -91,10 +91,10 @@ object IntegratedCarrySearch{
                     examined++
                     val front=own.cost+x.cost+y.cost+c.details.cost!!
                     if(front>cap)continue
-                    val sequence=CarrySequencePlanner.search(q,damage,c.initial+(a.append?:0),charges(own,a.name)+charges(x,a.name)+charges(y,a.name))
+                    val sequence=CarrySequencePlanner.search(q,damage,c.initial+(a.append?:0),charges(own,a.name)+charges(x,a.name)+charges(y,a.name)+master?.let{charges(it,a.name)}.orEmpty())
                     if(sequence!=null)fronts+=Front(a,c,x,y,front,sequence)
                     if(sequence==null||sequence.turns.size>3){
-                        val sk=timed(own,a.name)+timed(x,a.name)+timed(y,a.name)
+                        val sk=timed(own,a.name)+timed(x,a.name)+timed(y,a.name)+master?.let{timed(it,a.name)}.orEmpty()
                         if((sk.any{it.buffs.isNotEmpty()}&&sk.sumOf{it.charge}+c.initial+(a.append?:0)>=300)||refund!=null||sk.any{it.cooldown!=null&&it.cooldown<=5}){
                             val rank=damage.indices.minOf{w->damage[w].zip(q.hp[w]).minOf{(d,h)->d.toDouble()/h}}*(1+sk.flatMap{it.buffs}.sumOf{it.percent}/100)
                             attempts+=Attempt(a,c,x,y,front,damage,sk,rank,r.card,refund,rates)
@@ -108,7 +108,7 @@ object IntegratedCarrySearch{
         val tryBuff=(first+rankedAttempts.filter{it !in first}).take(24)
         if(tryBuff.size<attempts.size)limited=true
         for(a in tryBuff){
-            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills,baseAtkBuff=a.ce.publicEffects?.attack?:0.0,baseNpBuff=a.ce.publicEffects?.npDamage?:0.0,card=a.card,baseCardBuff=a.ce.publicEffects?.card(a.card)?:0.0,refund=a.refund,enemyRates=a.rates,baseGainBuff=a.ce.publicEffects?.npGain?:0.0)
+            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills,budget=if(a.skills.size>9)32768 else 8192,baseAtkBuff=a.ce.publicEffects?.attack?:0.0,baseNpBuff=a.ce.publicEffects?.npDamage?:0.0,card=a.card,baseCardBuff=a.ce.publicEffects?.card(a.card)?:0.0,refund=a.refund,enemyRates=a.rates,baseGainBuff=a.ce.publicEffects?.npGain?:0.0)
             limited=limited||r.limited
             r.sequence?.let{fronts+=Front(a.a,a.ce,a.x,a.y,a.cost,it,true)}
         }
@@ -133,14 +133,14 @@ object IntegratedCarrySearch{
                     val lineup=listOf(SlotMember(a.name,c.name))+supportMembers+
                         rear.members.mapIndexed{i,m->SlotMember(m.name,e.getOrNull(i+eqIndex)?.name.orEmpty())}+
                         (if(borrowed)emptyList()else listOf(SlotMember("フレンド（後衛）","要確認",true)))
-                    val actors=listOf(a.name,x.name,y.name)
+                    val actors=listOf(a.name,x.name,y.name,MysticCodeSpec.ACTOR)
                     val steps=sequence.turns.flatMapIndexed{i,turn->turn.charges.map{"T"+(i+1)+" W"+turn.wave+" "+it.label+(if(it.percent>0)"（NP+"+it.percent+"%）" else "")}+
                         ("T"+(i+1)+" W"+turn.wave+" "+a.name+" 宝具（計算NP "+turn.np+"% / 回収 "+turn.refund+"%）")}
                     val command=runCatching{PlannedCommand.encode(sequence.turns.map{turn->
                         PlannedTurn(turn.wave,turn.charges.map{charge->PlannedSkill(actors.indexOf(charge.actor),requireNotNull(charge.slot),charge.target?.let{target->actors.indexOf(target)})},0)
                     })}.getOrDefault("")
                     val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(eqIndex).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
-                        (if(borrowed)"フレンド前衛（指定強化版・Lv・実際の借用を確認）。 " else "")+if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。公開敵補正がある場合は非オーバーキルNP回収も試算。自然CT再使用を試算、CT短縮・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
+                        (if(borrowed)"フレンド前衛（指定強化版・Lv・実際の借用を確認）。 " else "")+if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。公開敵補正がある場合は非オーバーキルNP回収も試算。自然CT再使用を試算、CT短縮・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command,if(sequence.turns.any{turn->turn.charges.any{it.actor==MysticCodeSpec.ACTOR}})mystic else null)
                     out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
                     out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
                     if(out.size>5)out.removeAt(out.lastIndex)

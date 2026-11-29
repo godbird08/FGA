@@ -13,7 +13,7 @@ object IntegratedAutoPlan {
         fun affinity(a:String,e:String):Double?=relation[a]?.get(e)?.takeIf{it in 0..5000}?.div(1000.0)
         fun supports(c:String)=rate(c)!=null&&relation[c]?.isNotEmpty()==true
     }
-    data class Catalog(val servants:List<JSONObject>,val equipment:List<JSONObject>,val generated:Long,val classData:ClassReference?=null)
+    data class Catalog(val servants:List<JSONObject>,val equipment:List<JSONObject>,val generated:Long,val classData:ClassReference?=null,val mysticCodes:List<JSONObject> = emptyList())
     private fun intMap(x:JSONObject)=x.keys().asSequence().mapNotNull{k->(x.opt(k) as? Number)?.toInt()?.let{k to it}}.toMap()
     private fun classReference(x:JSONObject):ClassReference{
         val rows=x.getJSONObject("relation")
@@ -27,7 +27,7 @@ object IntegratedAutoPlan {
     fun catalog(raw:String):Catalog{
         require(raw.length<=45_000_000)
         val x=JSONObject(raw);require(x.getInt("version")==1)
-        return Catalog(objects(x.getJSONArray("servants")),objects(x.getJSONArray("equipment")),x.getLong("generated"),x.optJSONObject("classes")?.let{classReference(it)})
+        return Catalog(objects(x.getJSONArray("servants")),objects(x.getJSONArray("equipment")),x.getLong("generated"),x.optJSONObject("classes")?.let{classReference(it)},x.optJSONArray("mysticCodes")?.let{objects(it)}?:emptyList())
     }
     private fun exact(entries:List<JSONObject>,name:String,id:Long?):JSONObject? =
         entries.singleOrNull{if(id!=null)it.optLong("id")==id else it.optString("name")==name}
@@ -127,7 +127,7 @@ object IntegratedAutoPlan {
     fun margin(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):Long? =
         damage(r,ce,enemies)?.zip(enemies)?.minOfOrNull{(d,e)->d.toLong()-e.hp}
     fun search(owned:List<OwnedAttacker>,ces:List<OwnedCe>,quest:QuestWaves,enemies:List<AtlasImport.EnemyReference>,
-               catalog:Catalog,cap:Int,bondMembers:List<BondMember>,bondEquipment:List<BondEquipment>,event:String="",bondFirst:Boolean=false,friends:List<FriendSupportSpec> = emptyList()):Result{
+               catalog:Catalog,cap:Int,bondMembers:List<BondMember>,bondEquipment:List<BondEquipment>,event:String="",bondFirst:Boolean=false,friends:List<FriendSupportSpec> = emptyList(),mystic:MysticCodeSpec?=null):Result{
         require(cap in 1..200)
         require((1..3).all{w->enemies.filter{it.wave==w}.map{it.hp}==quest.hp[w-1]}){"公開敵情報とHPが一致しません"}
         val notes=mutableListOf<String>()
@@ -168,7 +168,8 @@ object IntegratedAutoPlan {
         val borrowed=friends.take(10).mapNotNull{f->
             runCatching{f.asSupport(requireNotNull(exact(catalog.servants,f.name,f.id)))}.getOrElse{notes+="フレンド "+f.name+"："+it.message.orEmpty();null}
         }
-        val carry=IntegratedCarrySearch.find(references,allCe,quest,enemies,support+borrowed,allMembers,equipment,cap,event,bondFirst)
+        val master=mystic?.let{m->runCatching{m.support(requireNotNull(exact(catalog.mysticCodes,m.name,m.id)))}.getOrElse{notes+="魔術礼装："+it.message.orEmpty();null}}
+        val carry=IntegratedCarrySearch.find(references,allCe,quest,enemies,support+borrowed,allMembers,equipment,cap,event,bondFirst,master,mystic)
         if(references.size<3)return Result(carry.candidates,carry.examined,carry.limited,notes+listOf("各1宝具の攻撃役3騎不足。連射候補のみ評価"))
         val ranked=references.sortedByDescending{it.baseAtk*it.multiplier*it.card.factor+1000*((it.attacker.self?:0)+(it.attacker.party?:0))}
         val selected=ranked.take(60)

@@ -24,6 +24,9 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
     var busy by remember{mutableStateOf(false)}
     var friend by remember{mutableStateOf(runCatching{FriendSupportSpec.decode(prefs.getString("friend_support","").orEmpty())}.getOrNull())}
     var showFriend by remember{mutableStateOf(false)}
+    var mystic by remember{mutableStateOf(runCatching{MysticCodeSpec.decode(prefs.getString("mystic_code","").orEmpty())}.getOrNull())}
+    var showMystic by remember{mutableStateOf(false)}
+    if(showMystic)MysticCodeDialog(mystic,onSave={spec->mystic=spec;prefs.edit().putString("mystic_code",spec?.encode().orEmpty()).apply();result=null;pending=null;showMystic=false},onDismiss={showMystic=false})
     var result by remember{mutableStateOf<IntegratedAutoPlan.Result?>(null)}
     var pending by remember{mutableStateOf<SlotPlan?>(null)}
     var message by remember{mutableStateOf("")}
@@ -36,8 +39,9 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
             TextButton(enabled=!busy,onClick={event=!event;result=null;pending=null}){Text(if(event)"保存済みイベント加算を利用（特効倍率は未対応）" else "通常周回")}
             TextButton(enabled=!busy,onClick={bond=!bond;result=null;pending=null}){Text(if(bond)"後衛：絆礼装優先" else "後衛：育成優先")}
             TextButton(enabled=!busy,onClick={showFriend=true}){Text(friend?.let{"前衛フレンド候補: "+it.name+" "+it.levels.joinToString("/")}?: "前衛フレンド候補を指定（任意）")}
+            TextButton(enabled=!busy,onClick={showMystic=true}){Text(mystic?.let{"魔術礼装: "+it.name+" Lv."+it.level}?:"魔術礼装を指定（任意）")}
             Button(enabled=!busy,onClick={
-                val selectedFriend=friend
+                val selectedFriend=friend;val selectedMystic=mystic
                 val max=cap;val ev=event;val b=bond;busy=true;result=null;pending=null;message=""
                 scope.launch{
                     try{
@@ -50,7 +54,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
                             val members=runCatching{BondPlanning.members(prefs.getString("members","").orEmpty())}.getOrDefault(emptyList())
                             val equips=runCatching{BondPlanning.equipment(prefs.getString("ce","").orEmpty(),e)}.getOrDefault(emptyList())
                             val en=if(ev)prefs.getString("event_name","").orEmpty().also{require(it.isNotBlank()){"イベント名・報酬設定を先に保存"}} else ""
-                            IntegratedAutoPlan.search(r,e,q,enemies,catalog,max.toInt(),members,equips,en,b,listOfNotNull(selectedFriend))
+                            IntegratedAutoPlan.search(r,e,q,enemies,catalog,max.toInt(),members,equips,en,b,listOfNotNull(selectedFriend),selectedMystic)
                         }
                         prefs.edit().putString("cost",max).apply()
                     }catch(e:CancellationException){throw e}catch(e:Exception){message="計算不可："+e.message.orEmpty()}finally{busy=false}
@@ -79,7 +83,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
                 r.notes.take(25).forEach{Text(it)}
             }
             Text(message)
-            Text("強化状態が未確定の騎や特殊宝具などは除外。単体宝具は敵1体Waveのみ。礼装の初期NP・ATK・一部の攻撃力/宝具威力を公開参照から試算。連射は即時NP付与・時限バフ・公開敵補正がある場合の非オーバーキル回収を試算。未対応の礼装効果、通常カード、交代、退場、ギミックは別途確認。表示は実戦成功保証ではありません。")
+            Text("強化状態・Lvが未確定のスキルは使用せず、未対応の特殊宝具は除外。単体宝具は敵1体Waveのみ。礼装の初期NP・ATK・一部の攻撃力/宝具威力を公開参照から試算。連射は即時NP付与・時限バフ・公開敵補正がある場合の非オーバーキル回収を試算。未対応の礼装効果、通常カード、交代、退場、ギミックは別途確認。表示は実戦成功保証ではありません。")
         }
     },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})
 }

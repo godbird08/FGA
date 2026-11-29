@@ -7,6 +7,14 @@ class PublicPlanningReferenceTest {
         val path=System.getenv("FGA_PUBLIC_REFERENCE")?:return
         val c=IntegratedAutoPlan.catalog(File(path).readText())
         assertTrue(c.servants.size>=100);assertTrue(c.equipment.size>=100)
+        assertTrue(c.mysticCodes.size>=10)
+        val mage=c.mysticCodes.single{it.optLong("id")==30L}
+        val master=MysticCodeSpec(30,mage.getString("name"),1).support(mage)
+        assertTrue(master.charge.effects.any{it.skill==2&&it.target=="ptOne"&&it.percent==20})
+        val combat=c.mysticCodes.single{it.optLong("id")==20L}
+        val combatRef=MysticCodeSpec(20,combat.getString("name"),1).support(combat)
+        assertTrue(combatRef.buffs.any{it.slot==1&&it.type=="upAtk"&&it.percent==20.0})
+        assertFalse(combatRef.charge.usableSlots.contains(3))
         val matrix=assertNotNull(c.classData,"Public class matrix missing")
         assertEquals(1.5,matrix.affinity("alterEgo","caster"))
         assertNull(matrix.affinity("alterEgo","not_a_class"))

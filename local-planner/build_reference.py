@@ -36,7 +36,7 @@ def class_reference(rates,relations):
         raise ValueError("unexpected class reference schema")
     return {"attack":ar,"relation":rel}
 
-def main(svt,eq,out,rates=None,relations=None):
+def main(svt,eq,out,rates=None,relations=None,mystic=None):
     servants=[]
     for x in load(svt):
         if x.get("type") not in ("normal","heroine"): continue
@@ -58,6 +58,9 @@ def main(svt,eq,out,rates=None,relations=None):
     if rates and relations:
         data["classes"]=class_reference(rates,relations)
         print("class reference",len(data["classes"]["attack"]),len(data["classes"]["relation"]))
+    if mystic:
+        data["mysticCodes"]=[{**{k:x[k] for k in ("id","name","maxLv")}, "skills":[skill(s) for s in x.get("skills",[])]} for x in load(mystic)]
+        if len(data["mysticCodes"])<10: raise ValueError("missing mystic codes")
     raw=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     if len(raw.encode())>45_000_000: raise ValueError("compact reference too large")
     pathlib.Path(out).write_text(raw,encoding="utf-8")

@@ -54,7 +54,7 @@ object TimedCarryPlanner{
     private data class Node(val wave:Int,val hp:List<Int>,val usedAt:List<Int>,val steps:List<CarryTurn>,val margin:Long,val np:Int)
     private data class Key(val wave:Int,val hp:List<Int>,val usedAt:List<Int>,val np:Int)
     fun search(q:QuestWaves,base:List<List<Int>>,initial:Int,skills:List<TimedCarrySkill>,budget:Int=8192,baseAtkBuff:Double=0.0,baseNpBuff:Double=0.0,card:NpCard?=null,baseCardBuff:Double=0.0,refund:PublicNpRefund?=null,enemyRates:List<List<Double?>>?=null,baseGainBuff:Double=0.0):TimedCarryResult{
-        require(skills.size<=9&&initial in 0..300&&budget in 1..8192)
+        require(skills.size<=12&&initial in 0..300&&budget in 1..32768)
         require(base.size==3&&base.indices.all{base[it].size==q.hp[it].size&&base[it].all{d->d>=0}})
         val total=skills.sumOf{it.charge}+initial
         val canRefund=refund!=null&&enemyRates!=null
