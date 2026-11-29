@@ -40,8 +40,8 @@ object NpRefund {
         RefundEnemy(f[0].toInt(),f[1].toInt(),f[2].toDouble())
     }.toList()
 }
-data class CeDamageProfile(val name:String,val atk:Int,val cardBuff:Double,val attackBuff:Double,val npBuff:Double,val powerBuff:Double) {
-    init {require(name.isNotBlank()&&atk in 0..10000 && listOf(cardBuff,attackBuff,npBuff,powerBuff).all{it.isFinite()&&it in -100.0..400.0})}
+data class CeDamageProfile(val name:String,val atk:Int,val cardBuff:Double,val attackBuff:Double,val npBuff:Double,val powerBuff:Double,val eventPower:Double=0.0) {
+    init {require(name.isNotBlank()&&atk in 0..10000 && listOf(cardBuff,attackBuff,npBuff,powerBuff,eventPower).all{it.isFinite()&&it in -100.0..400.0})}
 }
 data class CeDamageResult(val name:String,val normal:DamageEstimate,val enhanced:DamageEstimate)
 object CeDamageComparison {
@@ -49,12 +49,12 @@ object CeDamageComparison {
         require(profiles.size in 1..100 && profiles.map{it.name}.distinct().size==profiles.size)
         return profiles.map{ce->
             val x=base.copy(atk=base.atk+ce.atk,cardBuff=base.cardBuff+ce.cardBuff,attackBuff=base.attackBuff+ce.attackBuff,
-                npBuff=base.npBuff+ce.npBuff,powerBuff=base.powerBuff+ce.powerBuff)
+                npBuff=base.npBuff+ce.npBuff,powerBuff=base.powerBuff+ce.powerBuff+ce.eventPower)
             CeDamageResult(ce.name,NpDamage.calculate(x),ChaldeaUniform.withInstantEnhancement(x,masterLevel))
         }.sortedByDescending{it.normal.low}
     }
     fun profiles(raw:String):List<CeDamageProfile> = raw.lineSequence().filter{it.isNotBlank()}.map{line->
-        val f=line.split('|').map{it.trim()};require(f.size==6)
-        CeDamageProfile(f[0],f[1].toInt(),f[2].toDouble(),f[3].toDouble(),f[4].toDouble(),f[5].toDouble())
+        val f=line.split('|').map{it.trim()};require(f.size in 6..7)
+        CeDamageProfile(f[0],f[1].toInt(),f[2].toDouble(),f[3].toDouble(),f[4].toDouble(),f[5].toDouble(),f.getOrNull(6)?.toDouble()?:0.0)
     }.toList()
 }

@@ -60,7 +60,7 @@ fun CeDamagePage(onDismiss:()->Unit) {
             Row{NpCard.entries.forEach{c->TextButton(onClick={card=c;result=""}){Text(if(c==card)"● "+c.name else c.name)}}}
             Text("礼装効果を含まない共通条件を1行：ATK（フォウ込み）,宝具倍率%,クラス攻撃倍率,クラス相性,天地人,カードバフ%,攻撃バフ%,敵防御%,宝具バフ%,威力バフ%,特殊耐性%,宝具内蔵特攻倍率,固定ダメージ,敵HP")
             OutlinedTextField(base,{base=it;result=""},label={Text("共通条件（カンマ区切り）")},modifier=Modifier.fillMaxWidth(),minLines=2)
-            Text("礼装1種につき1行：名前|追加ATK|カード性能%|攻撃力%|宝具威力%|威力アップ%。条件未確認の効果は入力しないでください。")
+            Text("礼装1種につき1行：名前|追加ATK|カード性能%|攻撃力%|宝具威力%|威力アップ%|イベント威力アップ%（任意）。イベント特効は威力アップと同じ加算枠だと確認できた場合のみ最後の列に入力し、二重加算しないでください。")
             OutlinedTextField(ces,{ces=it;result=""},label={Text("比較礼装")},modifier=Modifier.fillMaxWidth(),minLines=3)
             Button(onClick={
                 result=runCatching{

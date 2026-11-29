@@ -19,11 +19,12 @@ data class PartyOption(val attackers: List<OwnedAttacker>, val ces: List<OwnedCe
     val np: NpCheckResult, val unknownDamage: Int, val minMargin: Long?)
 data class SearchResult(val options: List<PartyOption>, val examined: Int, val truncated: Boolean)
 object PartySearch {
-    fun search(roster: List<OwnedAttacker>, ce: List<OwnedCe>, quest: QuestWaves, budget: Int = 100_000, eventDrops: Map<String,Int> = emptyMap()): SearchResult {
+    fun search(roster: List<OwnedAttacker>, ce: List<OwnedCe>, quest: QuestWaves, budget: Int = 100_000, eventDrops: Map<String,Int> = emptyMap(), damageByEquip: Map<EquipDamageKey,Int> = emptyMap(), frontCost: ((List<OwnedAttacker>,List<OwnedCe>)->Boolean)? = null): SearchResult {
         require(roster.size in 3..40 && ce.size in 1..30 && budget in 1..100_000)
         require(roster.map { it.name }.distinct().size == roster.size && ce.map { it.name }.distinct().size == ce.size)
         val waves = quest.hp.map { it.maxOrNull()!! }
-        val candidates = waves.mapIndexed { i, hp -> roster.filter { a -> a.lowerDamage[i]?.let { it >= hp } != false }
+        fun low(a:OwnedAttacker,c:OwnedCe,w:Int):Int? = damageByEquip[EquipDamageKey(a.name,c.name,w+1)] ?: a.lowerDamage[w]
+        val candidates = waves.mapIndexed { i, hp -> roster.filter { a -> ce.any{c->low(a,c,i)?.let { it >= hp } != false} }
             .sortedWith(compareBy<OwnedAttacker> { it.lowerDamage[i] == null }.thenByDescending { it.lowerDamage[i] ?: 0 }) }
         val sortedCe = ce.sortedWith(compareByDescending<OwnedCe> { eventDrops[it.name] ?: 0 }.thenByDescending { it.initial })
         val options = mutableListOf<PartyOption>()
@@ -41,10 +42,12 @@ object PartySearch {
                 examined++
                 val equips = listOf(x,y,z)
                 if (equips.groupingBy { it.name }.eachCount().any { (name,n) -> n > ce.first { it.name == name }.count }) continue
+                if (frontCost?.invoke(party,equips)==false) continue
+                val margins = party.mapIndexed { i,s -> low(s,equips[i],i)?.toLong()?.minus(waves[i]) }
+                if(margins.any{it!=null&&it<0})continue
                 val input = party.mapIndexed { i,s -> NpInput(s.name, equips[i].initial, s.self ?: 0, s.append ?: 0, s.target ?: 0, s.party ?: 0) }
                 val np = NpCheck.calculate(input)
                 if (!np.feasible) continue
-                val margins = party.mapIndexed { i,s -> s.lowerDamage[i]?.toLong()?.minus(waves[i]) }
                 val option = PartyOption(party, equips, np, margins.count { it == null }, margins.filterNotNull().minOrNull())
                 options.add(option)
                 options.sortWith(compare)
