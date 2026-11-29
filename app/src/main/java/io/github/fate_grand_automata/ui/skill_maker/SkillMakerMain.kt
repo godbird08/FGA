@@ -204,7 +204,8 @@ fun ColumnScope.SkillButtons(
     color: Color,
     onSkill: (Skill.Servant) -> Unit,
     onSkillNoTarget: (Skill.Servant) -> Unit,
-    labels: List<String> = emptyList()
+    labels: List<String> = emptyList(),
+    icons: List<String> = emptyList()
 ) {
     Row(
         modifier = Modifier.weight(1f, false)
@@ -214,6 +215,7 @@ fun ColumnScope.SkillButtons(
                 skill = skill,
                 color = color,
                 label = labels.getOrNull(index).orEmpty(),
+                imageUri = icons.getOrNull(index).orEmpty(),
                 onClick = { onSkill(skill) },
                 onLongClick = { onSkillNoTarget(skill) }
             )
@@ -248,12 +250,15 @@ fun Skills(
                 ) {
                     val profile = profiles.getOrNull(index)
                     if (profile != null && profile.name.isNotBlank()) {
-                        VisualPortrait(profile)
-                        Text(profile.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        var showDetails by remember { mutableStateOf(false) }
+                        Box(Modifier.clickable { showDetails = true }) { VisualPortrait(profile) }
+                        if(showDetails) androidx.compose.material3.AlertDialog(onDismissRequest={showDetails=false},title={Text(profile.name)},text={Column(Modifier.then(Modifier)){profile.skills.forEachIndexed{i,s->Text("S"+(i+1)+" "+s);Text(profile.effects[i].ifBlank{"効果未確認"})}}},confirmButton={androidx.compose.material3.TextButton(onClick={showDetails=false}){Text("閉じる")}})
+                        Text(profile.name, modifier = Modifier.clickable { showDetails = true }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         if(profile.detail.isNotBlank()) Text(profile.detail, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, maxLines=1)
                     }
                     SkillButtons(
                         labels = profile?.skills.orEmpty(),
+                        icons = profile?.icons.orEmpty(),
                         list = list,
                         color = colorResource(color),
                         onSkill = onSkill,

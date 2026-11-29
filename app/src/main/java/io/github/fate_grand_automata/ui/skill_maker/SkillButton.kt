@@ -23,7 +23,8 @@ fun RowScope.SkillButton(
     color: Color,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    label: String = ""
+    label: String = "",
+    imageUri: String = ""
 ) {
     Surface(
         color = color,
@@ -43,7 +44,8 @@ fun RowScope.SkillButton(
             ),
     ) {
         Box {
-            Text(
+            if(imageUri.isNotBlank()) coil3.compose.AsyncImage(model=android.net.Uri.parse(imageUri),contentDescription=label.ifBlank{skill.autoSkillCode.toString()},modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+            else Text(
                 label.ifBlank { skill.autoSkillCode.toString() },
                 maxLines = 2,
                 style = MaterialTheme.typography.labelSmall,

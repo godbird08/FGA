@@ -20,21 +20,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Display-only annotations per existing battle config. No game input or network requests. */
-data class VisualProfile(val name:String="",val detail:String="",val portrait:String="",val skills:List<String> = List(3){""},val effects:List<String> = List(3){""}){
-    init { require(name.length<=100&&detail.length<=200&&skills.size==3&&effects.size==3&&skills.all{it.length<=100}&&effects.all{it.length<=500}); require(portrait.isEmpty()||portrait.startsWith("content://")) }
+data class VisualProfile(val name:String="",val detail:String="",val portrait:String="",val skills:List<String> = List(3){""},val effects:List<String> = List(3){""},val icons:List<String> = List(3){""}){
+    init { require(name.length<=100&&detail.length<=200&&skills.size==3&&effects.size==3&&skills.all{it.length<=100}&&effects.all{it.length<=500}); require(validVisualUri(portrait)&&icons.size==3&&icons.all(::validVisualUri)) }
 }
+private fun validVisualUri(value:String)=value.isEmpty()||value.startsWith("content://")||value.startsWith("file://")
 class VisualProfileStore(context:Context){
     private val prefs=context.getSharedPreferences("local_skill_visual_v1",Context.MODE_PRIVATE)
     fun read(id:String):List<VisualProfile> = runCatching{
         val a=JSONArray(prefs.getString(id,"[]"))
         require(a.length()==3)
         List(3){i->val x=a.getJSONObject(i)
-            VisualProfile(x.getString("name"),x.getString("detail"),x.getString("portrait"),List(3){j->x.getJSONArray("skills").getString(j)},List(3){j->x.getJSONArray("effects").getString(j)})
+            VisualProfile(x.getString("name"),x.getString("detail"),x.getString("portrait"),List(3){j->x.getJSONArray("skills").getString(j)},List(3){j->x.getJSONArray("effects").getString(j)},List(3){j->x.optJSONArray("icons")?.optString(j).orEmpty()})
         }
     }.getOrElse{List(3){VisualProfile()}}
     fun save(id:String,profiles:List<VisualProfile>){
         require(profiles.size==3)
-        val a=JSONArray(profiles.map{p->JSONObject().put("name",p.name).put("detail",p.detail).put("portrait",p.portrait).put("skills",JSONArray(p.skills)).put("effects",JSONArray(p.effects))})
+        val a=JSONArray(profiles.map{p->JSONObject().put("name",p.name).put("detail",p.detail).put("portrait",p.portrait).put("skills",JSONArray(p.skills)).put("effects",JSONArray(p.effects)).put("icons",JSONArray(p.icons))})
         check(prefs.edit().putString(id,a.toString()).commit())
     }
 }
@@ -50,7 +51,9 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
     var profiles by remember{mutableStateOf(initial)}
     var selected by remember{mutableStateOf(0)}
     var message by remember{mutableStateOf("")}
+    var publicLookup by remember{mutableStateOf(false)}
     fun update(i:Int,p:VisualProfile){profiles=profiles.toMutableList().also{it[i]=p}}
+    if(publicLookup) AtlasVisualDialog(profiles[selected],onApply={next->update(selected,next);publicLookup=false},onDismiss={publicLookup=false})
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
             runCatching{
@@ -74,9 +77,10 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
             Row{(0..2).forEach{i->TextButton(onClick={selected=i}){Text(if(selected==i)"● 前衛 "+(i+1) else "前衛 "+(i+1))}}}
             val p=profiles[selected]
             VisualPortrait(p)
+            TextButton(onClick={publicLookup=true}){Text("図鑑番号から画像・スキル取得")}
             TextButton(onClick={picker.launch(arrayOf("image/*"))}){Text("顔画像を選択")}
             TextButton(onClick={update(selected,p.copy(portrait=""))}){Text("画像を解除")}
-            OutlinedTextField(p.name,{update(selected,p.copy(name=it.take(100),portrait=if(it==p.name)p.portrait else ""))},label={Text("名前")},singleLine=true)
+            OutlinedTextField(p.name,{update(selected,if(it==p.name)p else VisualProfile(name=it.take(100)))},label={Text("名前")},singleLine=true)
             OutlinedTextField(p.detail,{update(selected,p.copy(detail=it.take(200)))},label={Text("Lv・宝具Lv・礼装など")})
             (0..2).forEach{i->
                 OutlinedTextField(p.skills[i],{v->update(selected,p.copy(skills=p.skills.toMutableList().also{it[i]=v.take(100)}))},label={Text("スキル "+(i+1)+" の表示名")},singleLine=true)
