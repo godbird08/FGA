@@ -4,6 +4,8 @@ import android.app.Service
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.DialogInterface
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import dagger.hilt.EntryPoints
@@ -51,6 +53,7 @@ import io.github.lib_automata.ScreenshotService
 import io.github.lib_automata.ScriptAbortException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -138,8 +141,11 @@ class ScriptManager @Inject constructor(
 
                 setOnDismissListener {
                     composeView.close()
-                    continuation.resume(Unit)
+                    if (continuation.isActive) continuation.resume(Unit)
                 }
+            }
+            continuation.invokeOnCancellation {
+                Handler(Looper.getMainLooper()).post { dialog?.dismiss() }
             }
         }
     }
@@ -151,6 +157,7 @@ class ScriptManager @Inject constructor(
         releaseOcrService()
 
         // Stop recording
+        var recordingCloseJob: Job? = null
         scriptState.let { state ->
             if (state is ScriptState.Started) {
                 scriptState = ScriptState.Stopping(state)
@@ -164,7 +171,7 @@ class ScriptManager @Inject constructor(
 
             if (recording != null) {
                 // A little bit of delay so the exit message can be recorded
-                launch {
+                recordingCloseJob = launch {
                     try {
                         delay(500.milliseconds)
                         withContext(Dispatchers.Main) {
@@ -316,6 +323,14 @@ class ScriptManager @Inject constructor(
         }
 
         scriptState = ScriptState.Stopped
+        if (e is AutoBattle.ExitException &&
+            e.reason !is AutoBattle.ExitReason.Paused &&
+            FullStopPreferences.enabled(context)) {
+            // Keep the battle summary and recording intact before shutting down.
+            recordingCloseJob?.join()
+            withContext(Dispatchers.Main) { ScriptRunnerService.stopAll(context) }
+            return@launch
+        }
         delay(250.milliseconds)
         uiStateHolder.isPlayButtonEnabled = true
     }

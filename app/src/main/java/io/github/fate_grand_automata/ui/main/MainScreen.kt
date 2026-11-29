@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import io.github.fate_grand_automata.BuildConfig
 import io.github.fate_grand_automata.R
 import io.github.fate_grand_automata.accessibility.TapperService
 import io.github.fate_grand_automata.runner.ScriptRunnerService
+import io.github.fate_grand_automata.runner.FullStopPreferences
 import io.github.fate_grand_automata.scripts.prefs.wantsMediaProjectionToken
 import io.github.fate_grand_automata.ui.Heading
 import io.github.fate_grand_automata.ui.HeadingButton
@@ -145,6 +147,7 @@ fun MainScreen(
 
     val overlayServiceStarted by ScriptRunnerService.serviceStarted
     val accessibilityServiceStarted by TapperService.serviceStarted
+    var autoFullStop by remember { mutableStateOf(FullStopPreferences.enabled(context)) }
 
     MainScreenContent(
         navigate = {
@@ -163,6 +166,15 @@ fun MainScreen(
             } else {
                 navigate(MainScreenDestinations.AccessibilitySettings)
             }
+        },
+        autoFullStop = autoFullStop,
+        setAutoFullStop = {
+            FullStopPreferences.setEnabled(context, it)
+            autoFullStop = it
+        },
+        fullStop = {
+            toggling = false
+            ScriptRunnerService.stopAll(context)
         },
         languagePref = LanguagePref(),
         plannerConfigs = { vm.prefs.battleConfigs }
@@ -227,6 +239,9 @@ private fun MainScreenContent(
     toggleOverlayService: () -> Unit,
     accessibilityServiceStarted: Boolean,
     toggleAccessibilityService: () -> Unit,
+    autoFullStop: Boolean,
+    setAutoFullStop: (Boolean) -> Unit,
+    fullStop: () -> Unit,
     languagePref: LanguagePref,
     plannerConfigs: () -> List<io.github.fate_grand_automata.scripts.prefs.IBattleConfig>
 ) {
@@ -314,7 +329,10 @@ private fun MainScreenContent(
                 AccessibilityServiceBlock(
                     serviceStarted = accessibilityServiceStarted,
                     toggleService = toggleAccessibilityService,
-                    overlayServiceStarted = overlayServiceStarted
+                    overlayServiceStarted = overlayServiceStarted,
+                    autoFullStop = autoFullStop,
+                    setAutoFullStop = setAutoFullStop,
+                    fullStop = fullStop
                 )
             }
         }
@@ -370,7 +388,10 @@ private fun OverlayServiceToggleButton(
 private fun AccessibilityServiceBlock(
     serviceStarted: Boolean,
     toggleService: () -> Unit,
-    overlayServiceStarted: Boolean
+    overlayServiceStarted: Boolean,
+    autoFullStop: Boolean,
+    setAutoFullStop: (Boolean) -> Unit,
+    fullStop: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -397,6 +418,14 @@ private fun AccessibilityServiceBlock(
                 )
             }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = autoFullStop, onCheckedChange = setAutoFullStop)
+                Text("周回終了の結果画面を閉じた後にFGAを完全停止")
+            }
+            TextButton(onClick = fullStop, enabled = serviceStarted || overlayServiceStarted) {
+                Text("FGAを完全停止（ユーザー補助もOFF）")
+            }
+            Text("再開する場合はAndroidのユーザー補助設定でFGAを有効にしてください。編成計算はOFFでも利用できます。", style = MaterialTheme.typography.bodySmall)
             TextButton(
                 onClick = toggleService,
                 // Don't allow (at least from the UI) turning OFF accessibility service when overlay service is running

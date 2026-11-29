@@ -10,6 +10,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.fate_grand_automata.accessibility.TapperService
+import timber.log.Timber
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -36,6 +38,22 @@ class ScriptRunnerService: Service() {
         fun stopService(context: Context): Boolean {
             val intent = makeServiceIntent(context)
             return context.stopService(intent)
+        }
+
+        /**
+         * Explicit full shutdown. Disable gestures first, discard capture consent, and stop
+         * our runner so its existing onDestroy releases projection, OCR, and overlay.
+         * Re-enabling accessibility always requires the user's Android settings action.
+         */
+        fun stopAll(context: Context) {
+            try {
+                TapperService.instance?.stopForUser()
+            } catch (e: RuntimeException) {
+                Timber.e(e, "Could not disable FGA accessibility service")
+            } finally {
+                mediaProjectionToken = null
+                stopService(context)
+            }
         }
 
         var mediaProjectionToken: Intent? = null

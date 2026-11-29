@@ -65,3 +65,9 @@ Galaxy S25: 既存設定を保持した更新インストール、FGOとFGAの�
 - 本コードコミット: Atlas公式 NiceCard.json (https://api.atlasacademy.io/export/JP/NiceCard.json) に基づき 1=Arts, 2=Buster, 3=Quick を明示変換。数値・数値文字列・従来の名前をサポート、未知の値は拒否。IntegratedAutoPlanTest に3色と未知IDの回帰テスト追加。実カタログ検査は無効化していない。
 - 新コミットのCI結果は未確認。最後に確認した成功APKは ffbeaed の 46225919795 / artifact 15296390784（実データ互換性に不具合あり、完成版として案内しない）。
 - 次回: 最新HEADの planner-build と live API の結果を確認し、PublicPlanningReferenceTest の対応騎数とバフ数を確認。次に AtlasChargeReference.kt の omitted の内訳を実データで確認し、条件付き効果を誤採用せず正規の型・対象・単位を修正。BasicBuffReference.kt も実データのタグ・条件・値を調査。NP回収、クラス拡張、礼装効果、編成反映支援、戦闘エディター連携、PayPay用の正式なサービス停止は未完成/実機未検証。master変更なし。端末に対する操作は未実施。
+
+## 完全停止の追加（未検証）
+- カードID修正 1b28f7e20dd807b4f412eb53cd9f6f7ec106fbb5: preview 46257863816、live API 46257863832 が開始（確認時は未完了）。planner-build の cancel-in-progress=false を維持。
+- 本コミットで通知の「FGA 完全停止」、ホームの完全停止ボタン、周回終了結果を閉じた後の完全停止オプション（初期OFF）を追加。既存の通常停止を変更しない。Android AccessibilityService.disableSelf() を使用し、FGA以外の権限を変更しない。キャプチャ同意トークンを破棄し既存の runner onDestroy による停止を利用。周回終了時は録画終了を待つ。再開は既存の設定導線。ゲーム・決済アプリを検出/改変しない。
+- 本コミットの自動ビルドと Galaxy S25 実機で通知停止・結果画面を閉じた後の停止・録画終了・再開・プランナー単独利用・PayPay起動を確認すること。端末上で権限OFFを確認するまで完了扱いしない。手動完全停止時の録画/ダイアログ終了競合も要確認。クイック設定タイルは未実装。
+- FGO利用規約第15条を確認（https://www.fate-go.jp/info/userpolicy/index.html）。結果の不正操作等を禁止しており、画面操作も許諾を保証できないため新規のゲーム編成自動変更は追加せず、手動の画像付き支援に限定する。Android API: https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#disableSelf()

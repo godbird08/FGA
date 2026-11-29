@@ -100,6 +100,20 @@ class ScriptRunnerNotification @Inject constructor(
             stopIntent
         ).build()
 
+        val fullStopIntent = PendingIntent.getBroadcast(
+            service,
+            2,
+            Intent(service, NotificationReceiver::class.java).apply {
+                putExtra(keyAction, actionStopAll)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val fullStopAction = NotificationCompat.Action.Builder(
+            R.drawable.ic_close,
+            "FGA 完全停止",
+            fullStopIntent
+        ).build()
+
         return NotificationCompat.Builder(service, Channels.service)
             .setOngoing(true)
             .setContentTitle(service.getString(R.string.app_name))
@@ -112,6 +126,7 @@ class ScriptRunnerNotification @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(activityIntent)
             .addAction(stopAction)
+            .addAction(fullStopAction)
     }
 
     /**
@@ -200,6 +215,7 @@ class ScriptRunnerNotification @Inject constructor(
 
     companion object {
         const val actionStop = "ACTION_STOP"
+        const val actionStopAll = "ACTION_STOP_ALL"
         const val keyAction = "action"
     }
 
@@ -215,6 +231,7 @@ class ScriptRunnerNotification @Inject constructor(
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.getStringExtra(keyAction)) {
                 actionStop -> ScriptRunnerService.stopService(context)
+                actionStopAll -> ScriptRunnerService.stopAll(context)
             }
         }
     }

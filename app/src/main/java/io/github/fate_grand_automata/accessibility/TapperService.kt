@@ -78,5 +78,11 @@ class TapperService : AccessibilityService() {
         }
     }
 
+    /** Disable only this app's accessibility service through the Android API. */
+    fun stopForUser() {
+        foregroundFgo = false
+        disableSelf()
+    }
+
     override fun onInterrupt() { foregroundFgo = false }
 }
