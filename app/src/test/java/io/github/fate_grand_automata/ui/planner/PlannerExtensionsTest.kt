@@ -55,6 +55,8 @@ class PlannerExtensionsTest {
         println("Phase attempts: "+failures.joinToString("; "))
         assertTrue(phase!=null,"No readable 3-Wave quest: "+failures.joinToString("; "))
         assertTrue(phase!!.enemies.isNotEmpty())
+        assertTrue(phase.enemies.all{it.npRate!=null},"Public enemy NP rate missing")
+        println("Parsed public enemy NP rates: "+phase.enemies.map{it.npRate})
     }
     @Test fun currentRepeatableFirst(){
         val old=QuestLookup.Hit(1,1,"A","","",40,"free","repeatLast",100)

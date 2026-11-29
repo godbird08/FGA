@@ -85,7 +85,7 @@ fun QuestLookupPage(onDismiss:()->Unit) {
             }
             preview?.let{p->
                 Text(p.text);p.warnings.forEach{Text(it)}
-                p.enemies.forEach{e->Text("W"+e.wave+" "+e.name+" / HP "+e.hp+" / "+(e.clazz?:"クラス不明")+" / "+(e.attribute?:"属性不明")+" / 特性 "+(e.traits?.joinToString(",")?:"未確認"))}
+                p.enemies.forEach{e->Text("W"+e.wave+" "+e.name+" / HP "+e.hp+" / "+(e.clazz?:"クラス不明")+" / "+(e.attribute?:"属性不明")+" / 特性 "+(e.traits?.joinToString(",")?:"未確認")+" / NP補正 "+(e.npRate?.let{it.toString()+"倍"}?:"未確認"))}
                 Button(enabled=!busy,onClick={
                     val prefs=context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE)
                     val old=prefs.getString("roster","").orEmpty()

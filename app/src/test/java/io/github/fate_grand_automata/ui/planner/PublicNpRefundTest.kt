@@ -24,6 +24,15 @@ class PublicNpRefundTest{
         assertEquals(3,p.sequence?.turns?.size)
         assertEquals(63,p.sequence?.turns?.first()?.refund)
     }
+    @Test fun publicEnemyRateIsFromServerModNotClass(){
+        val enemy="""{"hp":100,"name":"Door","svt":{"className":"caster","attribute":"sky"},"serverMod":{"tdRate":1200,"tdAttackRate":800},"traits":[{"id":200}]}"""
+        val stages=(1..3).joinToString(","){"""{"wave":$it,"enemies":[$enemy]}"""}
+        val q=AtlasImport.quest("""{"name":"Q","id":1,"phase":1,"stages":[$stages]}""")
+        assertEquals(listOf(1.2,1.2,1.2),q.enemies.map{it.npRate})
+        val unknown=enemy.replace("\"tdRate\":1200,","")
+        val missing=(1..3).joinToString(","){"""{"wave":$it,"enemies":[$unknown]}"""}
+        assertTrue(AtlasImport.quest("""{"name":"Q","id":1,"phase":1,"stages":[$missing]}""").enemies.all{it.npRate==null})
+    }
     @Test fun enemyReferenceRoundTrip(){
         val a=listOf(AtlasImport.EnemyReference(1,"A",100,"caster","earth",listOf(1,2),1.2))
         assertEquals(a,EnemyReferenceText.decode(EnemyReferenceText.encode(a)))

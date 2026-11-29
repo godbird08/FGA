@@ -53,7 +53,10 @@ object AtlasImport {
                         when(v){is Number->v.toInt();is JSONObject->v.optInt("id",-1).takeIf{it>=0};else->null}
                     }.takeIf{it.size==arr.length()}
                 }
-                details+=EnemyReference(wave,field("name")?:"名称不明",hp,field("className"),field("attribute"),traits)
+                // Verified public NiceEnemy.serverMod.tdRate uses a 1000-point multiplier.
+                val rawRate=x.optJSONObject("serverMod")?.opt("tdRate") as? Number
+                val rate=rawRate?.toDouble()?.takeIf{it.isFinite()&&it in 0.0..5000.0&&it%1.0==0.0}?.div(1000.0)
+                details+=EnemyReference(wave,field("name")?:"名称不明",hp,field("className"),field("attribute"),traits,rate)
                 hp
             }
         }
