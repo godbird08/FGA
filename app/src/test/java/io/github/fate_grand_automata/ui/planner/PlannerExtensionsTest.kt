@@ -41,12 +41,20 @@ class PlannerExtensionsTest {
         val hits=QuestLookup.search("宝物庫の扉を開け")
         assertTrue(hits.isNotEmpty(),"Public quest search returned no results")
         println("Search hits: "+hits.size+" / "+hits.take(30).joinToString("; "){ "${it.id}/${it.phase} ${it.name} ${it.afterClear}" })
-        val eligible=hits.sortedBy{if(it.afterClear in setOf("repeatFirst","repeatLast"))0 else 1}.take(12)
+        val current=QuestLookup.ranked(hits,"宝物庫の扉を開け",System.currentTimeMillis()/1000)
+        val known=runCatching{QuestLookup.latestWithEnemies()}.getOrDefault(emptyList()).map{it.id to it.phase}.toSet()
+        val eligible=(current.filter{(it.id to it.phase) in known}+current).distinctBy{it.id to it.phase}.take(12)
         val failures=mutableListOf<String>()
         val phase=eligible.firstNotNullOfOrNull{h->runCatching{QuestLookup.phase(h)}.onFailure{failures+="ID "+h.id+"/"+h.phase+": "+it.message}.getOrNull()}
         println("Phase attempts: "+failures.joinToString("; "))
         assertTrue(phase!=null,"No readable 3-Wave quest: "+failures.joinToString("; "))
         assertTrue(phase!!.enemies.isNotEmpty())
+    }
+    @Test fun currentRepeatableFirst(){
+        val old=QuestLookup.Hit(1,1,"A","","",40,"free","repeatLast",100)
+        val live=old.copy(id=2,afterClear="resetInterval",closedAt=1000)
+        assertEquals(live,QuestLookup.ranked(listOf(old,live),"A",500).first())
+        assertTrue(QuestLookup.phaseUrl(1,1,"a&b").endsWith("?hash=a%26b"))
     }
     @Test fun queryAndPhaseIdentity() {
         assertTrue(QuestLookup.searchUrl("A&B").endsWith("A%26B"))

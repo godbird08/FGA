@@ -15,9 +15,9 @@ object QuestLookup {
         require(q.length in 1..100) { "クエスト名を1〜100文字で入力" }
         return "https://api.atlasacademy.io/basic/JP/quest/phase/search?name="+URLEncoder.encode(q,"UTF-8")
     }
-    fun phaseUrl(id: Long, phase: Int): String {
+    fun phaseUrl(id: Long, phase: Int, hash: String? = null): String {
         require(id>0 && phase in 1..999)
-        return "https://api.atlasacademy.io/nice/JP/quest/$id/$phase"
+        return "https://api.atlasacademy.io/nice/JP/quest/$id/$phase"+(hash?.let{require(it.length in 1..200);"?hash="+URLEncoder.encode(it,"UTF-8")}?:"")
     }
     fun parseSearch(raw: String): List<Hit> {
         require(raw.length<=12_000_000)
@@ -33,6 +33,7 @@ object QuestLookup {
             h
         }.distinctBy { it.id to it.phase }
     }
+    fun ranked(hits:List<Hit>,query:String,now:Long):List<Hit> = hits.sortedWith(compareBy<Hit>{it.closedAt?.let{t->t in 1..now}==true}.thenBy{it.afterClear !in setOf("repeatFirst","repeatLast","resetInterval")}.thenBy{it.name!=query.trim()}.thenByDescending{it.id}.thenByDescending{it.phase})
     fun parsePhase(raw:String,hit:Hit): AtlasImport.QuestPreview {
         val x=JSONObject(raw)
         require(x.getLong("id")==hit.id && x.getInt("phase")==hit.phase) { "選択したクエストと一致しません" }
@@ -60,5 +61,20 @@ object QuestLookup {
         } finally { c.disconnect() }
     }
     fun search(name:String)=parseSearch(get(searchUrl(name)))
-    fun phase(hit:Hit)=parsePhase(get(phaseUrl(hit.id,hit.phase)),hit)
+    fun latestWithEnemies()=parseSearch(get("https://api.atlasacademy.io/basic/JP/quest/phase/latestEnemyData"))
+    fun phase(hit:Hit):AtlasImport.QuestPreview{
+        val raw=get(phaseUrl(hit.id,hit.phase))
+        val root=JSONObject(raw)
+        require(root.getLong("id")==hit.id && root.getInt("phase")==hit.phase)
+        val hashes=root.optJSONArray("availableEnemyHashes")
+        val stages=root.optJSONArray("stages")
+        val missing=if(stages==null)true else stages.length()==0||(0 until stages.length()).any{(stages.getJSONObject(it).optJSONArray("enemies")?.length()?:0)==0}
+        if(missing && hashes?.length()==1){
+            val h=hashes.getString(0)
+            val selected=get(phaseUrl(hit.id,hit.phase,h))
+            require(JSONObject(selected).optString("enemyHash")==h){"敵構成の識別子が一致しません"}
+            return parsePhase(selected,hit)
+        }
+        return parsePhase(raw,hit)
+    }
 }

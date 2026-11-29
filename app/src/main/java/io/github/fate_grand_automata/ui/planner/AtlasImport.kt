@@ -40,7 +40,7 @@ object AtlasImport {
         val details=mutableListOf<EnemyReference>()
         val waves = (0 until stages.length()).associate { i ->
             val stage = stages.getJSONObject(i); val wave = stage.getInt("wave")
-            val enemies = stage.getJSONArray("enemies"); require(enemies.length() in 1..6) { "敵数が未対応" }
+            val enemies = stage.getJSONArray("enemies"); require(enemies.length()>0) { "Wave "+wave+" の敵データが公開APIにありません（別のPhase・クエストを選択）" }; require(enemies.length()<=6) { "敵数が未対応" }
             wave to (0 until enemies.length()).map { e ->
                 val x=enemies.getJSONObject(e)
                 val hp=x.getInt("hp");require(hp>0)

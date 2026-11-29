@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import org.json.JSONObject
+import io.github.fate_grand_automata.ui.planner.AtlasImport
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
@@ -44,6 +45,17 @@ object AtlasVisual {
                 out.toByteArray()
             }
         }finally{c.disconnect()}
+    }
+    @Synchronized fun catalog(context:Context):List<AtlasImport.Entry>{
+        val file=File(context.filesDir,"visual_servant_catalog_v1.json")
+        if(file.isFile&&System.currentTimeMillis()-file.lastModified() in 0..604800000L&&file.length()<=12_000_000){
+            runCatching{AtlasImport.catalog(file.readText(),false)}.getOrNull()?.let{return it}
+        }
+        val bytes=get(AtlasImport.SERVANTS,"api.atlasacademy.io",12_000_000)
+        val parsed=AtlasImport.catalog(bytes.toString(Charsets.UTF_8),false)
+        val tmp=File.createTempFile("catalog_",".tmp",context.filesDir)
+        try{tmp.writeBytes(bytes);check(tmp.renameTo(file))}finally{tmp.delete()}
+        return parsed
     }
     fun servant(number:Long):VisualServantChoice{
         require(number>0)

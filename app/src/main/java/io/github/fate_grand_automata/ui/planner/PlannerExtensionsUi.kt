@@ -45,7 +45,7 @@ fun QuestLookupPage(onDismiss:()->Unit) {
             }){Text(if(busy)"取得中" else "検索")}
             Text(message)
             val now=System.currentTimeMillis()/1000
-            hits.sortedWith(compareBy<QuestLookup.Hit>{it.name!=name.trim()}.thenBy{it.closedAt?.let{t->t in 1..now}==true}.thenBy{it.id}.thenBy{it.phase}).take(30).forEach{h->
+            QuestLookup.ranked(hits,name,now).take(30).forEach{h->
                 Text(h.name+" / "+h.spot+" / "+h.war+" / "+h.type+" / "+h.afterClear+
                     " / ID "+h.id+" Phase "+h.phase+(h.ap?.let{" / AP "+it}?:"")+(if(h.closedAt?.let{it in 1..now}==true)" / 終了済み候補" else ""))
                 Button(enabled=!busy,onClick={
