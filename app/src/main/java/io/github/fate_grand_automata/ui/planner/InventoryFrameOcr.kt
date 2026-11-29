@@ -7,7 +7,7 @@ import java.io.File
 
 /** Local OCR of an explicitly selected offline frame. Existing English model. */
 object InventoryFrameOcr {
-    @Synchronized fun read(context:Context,bitmap:Bitmap):String {
+    @Synchronized fun <T> withEngine(context:Context,block:(TessBaseAPI)->T):T {
         val dir=File(context.filesDir,"inventory_ocr")
         val data=File(dir,"tessdata").apply{mkdirs()}
         val model=File(data,"eng.traineddata")
@@ -21,10 +21,12 @@ object InventoryFrameOcr {
         val api=TessBaseAPI()
         try{
             api.init(dir.absolutePath,"eng")
-            api.setImage(bitmap)
-            val text=api.utF8Text.orEmpty().take(10_000).trim()
-            api.clear()
-            return text.ifEmpty{"数字・英字の読取候補なし"}
+            return block(api)
         }finally{api.recycle()}
     }
+    fun recognize(api:TessBaseAPI,bitmap:Bitmap):String{
+        try{api.setImage(bitmap);return api.utF8Text.orEmpty().take(10_000).trim()}
+        finally{api.clear()}
+    }
+    fun read(context:Context,bitmap:Bitmap):String = withEngine(context){recognize(it,bitmap).ifEmpty{"数字・英字の読取候補なし"}}
 }

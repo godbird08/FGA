@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 
 /** Read only a user-selected recording; no live capture, gestures, or image files. */
@@ -34,6 +38,9 @@ fun InventoryVideoPage(onDismiss:()->Unit){
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
     var ocr by remember{mutableStateOf("")}
+    var scan by remember{mutableStateOf<InventoryScanResult?>(null)}
+    var scanJob by remember{mutableStateOf<Job?>(null)}
+    var scanProgress by remember{mutableStateOf(0 to 0)}
     fun readAt(target:Uri,position:Float){
         busy=true;frame=null;message="";ocr=""
         scope.launch{
@@ -61,7 +68,7 @@ fun InventoryVideoPage(onDismiss:()->Unit){
         }
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){selected->
-        if(selected!=null){uri=selected;fraction=0f;duration=0;readAt(selected,0f)}
+        if(selected!=null){uri=selected;fraction=0f;duration=0;scan=null;readAt(selected,0f)}
     }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("所持一覧の録画から確認")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -75,7 +82,35 @@ fun InventoryVideoPage(onDismiss:()->Unit){
                     TextButton(enabled=!busy,onClick={fraction=(fraction+1f/12).coerceAtMost(1f);uri?.let{readAt(it,fraction)}}){Text("次へ")}
                 }
             }
-            if(busy)Text("読込中")
+            Button(enabled=!busy&&uri!=null,onClick={
+                val target=uri?:return@Button
+                busy=true;scan=null;scanProgress=0 to 0;message=""
+                scanJob=scope.launch{
+                    val updates=Channel<Pair<Int,Int>>(Channel.CONFLATED)
+                    val collector=launch{updates.receiveAsFlow().collect{scanProgress=it}}
+                    try{
+                        scan=withContext(Dispatchers.IO){InventoryBatchScan.scan(context,target){done,total->updates.trySend(done to total)}}
+                        message="一括読取終了。数字候補を画像と照合してください。"
+                    }catch(e:CancellationException){message="読取を中止しました";throw e}
+                    catch(e:Exception){message="一括読取失敗："+e.message.orEmpty()}
+                    finally{updates.close();collector.cancel();busy=false;scanJob=null}
+                }
+            }){Text("録画全体から数字候補を抽出（最大120コマ）")}
+            if(scanJob!=null){
+                Text("処理 "+scanProgress.first+" / "+scanProgress.second)
+                TextButton(onClick={scanJob?.cancel()}){Text("一括読取を中止")}
+            }else if(busy)Text("読込中")
+            scan?.let{s->
+                Text("抽出 "+s.hits.size+"件 / サンプル "+s.sampled+" / 類似フレーム省略 "+s.skipped+" / 取得失敗 "+s.failed)
+                Text("サンプル間の画面は未確認。全所持情報の取得を保証しません。")
+                s.hits.forEach{hit->
+                    TextButton(enabled=!busy,onClick={
+                        fraction=(hit.millis.toDouble()/s.duration).toFloat()
+                        uri?.let{readAt(it,fraction)}
+                    }){Text((hit.millis/1000).toString()+"秒の画像を確認")}
+                    androidx.compose.foundation.text.selection.SelectionContainer{Text(hit.text)}
+                }
+            }
             frame?.let{Image(it.asImageBitmap(),contentDescription="選択録画の確認画像",modifier=Modifier.fillMaxWidth().heightIn(max=260.dp),contentScale=ContentScale.Fit)}
             val selected=frame
             Button(enabled=!busy&&selected!=null,onClick={
