@@ -31,6 +31,15 @@ jobs:
           if command -v sdkmanager >/dev/null 2>&1; then sdkmanager --list_installed || true; fi
           chmod +x gradlew
           ./gradlew --version
+      - name: Bundle verified Japanese OCR model
+        run: |
+          set -euo pipefail
+          base=https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185
+          dst=app/src/main/assets/tessdata
+          curl --fail --silent --show-error --max-time 60 --retry 2 --max-filesize 3000000 "$base/jpn.traineddata" -o "$dst/jpn.traineddata"
+          test "$(git hash-object "$dst/jpn.traineddata")" = c4178f89991bde90b7fdc647e3e1901868423bd0
+          curl --fail --silent --show-error --max-time 30 --retry 2 --max-filesize 20000 "$base/LICENSE" -o app/src/main/assets/TESSDATA_FAST_LICENSE.txt
+          test "$(git hash-object app/src/main/assets/TESSDATA_FAST_LICENSE.txt)" = d645695673349e3947e8e5ae42332d0ac3164cd7
       - name: Compile and test Android sources
         run: ./gradlew :scripts:test :app:testCiUnitTest :app:assembleDebug --stacktrace
       - name: Collect preview APK and checksums

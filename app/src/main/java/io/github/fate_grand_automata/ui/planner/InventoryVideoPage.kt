@@ -1,6 +1,9 @@
 package io.github.fate_grand_automata.ui.planner
 
 import android.graphics.Bitmap
+import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -38,6 +41,8 @@ fun InventoryVideoPage(onDismiss:()->Unit){
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
     var ocr by remember{mutableStateOf("")}
+    val knownNames=remember(context){runCatching{PlannerText.roster(context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE).getString("roster","").orEmpty()).map{it.name}}.getOrDefault(emptyList())}
+    val japanese=remember(context){InventoryFrameOcr.hasJapanese(context)}
     var scan by remember{mutableStateOf<InventoryScanResult?>(null)}
     var scanJob by remember{mutableStateOf<Job?>(null)}
     var scanProgress by remember{mutableStateOf(0 to 0)}
@@ -72,7 +77,8 @@ fun InventoryVideoPage(onDismiss:()->Unit){
     }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("所持一覧の録画から確認")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("自分で撮った録画を1つ選ぶと任意の時点を確認できます。ゲームを操作せず、画像は端末内のメモリに表示するだけです。数字・英字のOCRは試作です。日本語名・項目対応・所持データへの自動反映は未実装です。")
+            Text("自分で撮った録画を1つ選ぶと任意の時点を確認できます。ゲームを操作せず、画像は端末内のメモリに表示するだけです。文字認識は試作です。名前と明示ラベルが一致した場合だけ差分候補を提示します。自動保存は行いません。")
+            Text(if(japanese)"日本語＋英字モデル同梱" else "英字のみ（日本語モデルなし）")
             Button(enabled=!busy,onClick={picker.launch(arrayOf("video/*"))}){Text("録画ファイルを選択")}
             if(duration>0){
                 Text("位置 "+(duration*fraction/1000).toInt()+" / "+(duration/1000)+" 秒")
@@ -90,12 +96,12 @@ fun InventoryVideoPage(onDismiss:()->Unit){
                     val collector=launch{updates.receiveAsFlow().collect{scanProgress=it}}
                     try{
                         scan=withContext(Dispatchers.IO){InventoryBatchScan.scan(context,target){done,total->updates.trySend(done to total)}}
-                        message="一括読取終了。数字候補を画像と照合してください。"
+                        message="一括読取終了。文字候補を画像と照合してください。"
                     }catch(e:CancellationException){message="読取を中止しました";throw e}
                     catch(e:Exception){message="一括読取失敗："+e.message.orEmpty()}
                     finally{updates.close();collector.cancel();busy=false;scanJob=null}
                 }
-            }){Text("録画全体から数字候補を抽出（最大120コマ）")}
+            }){Text("録画全体から文字候補を抽出（最大120コマ）")}
             if(scanJob!=null){
                 Text("処理 "+scanProgress.first+" / "+scanProgress.second)
                 TextButton(onClick={scanJob?.cancel()}){Text("一括読取を中止")}
@@ -109,6 +115,13 @@ fun InventoryVideoPage(onDismiss:()->Unit){
                         uri?.let{readAt(it,fraction)}
                     }){Text((hit.millis/1000).toString()+"秒の画像を確認")}
                     androidx.compose.foundation.text.selection.SelectionContainer{Text(hit.text)}
+                    InventoryOcrCandidate.servant(hit.text,knownNames)?.let{c->
+                        Text("差分候補（未確認）："+c.patch())
+                        TextButton(onClick={
+                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("所持差分候補",c.patch()))
+                            message="候補をコピーしました"
+                        }){Text("差分候補をコピー")}
+                    }
                 }
             }
             frame?.let{Image(it.asImageBitmap(),contentDescription="選択録画の確認画像",modifier=Modifier.fillMaxWidth().heightIn(max=260.dp),contentScale=ContentScale.Fit)}
@@ -120,10 +133,18 @@ fun InventoryVideoPage(onDismiss:()->Unit){
                     try{ocr=withContext(Dispatchers.IO){InventoryFrameOcr.read(context,image)}}
                     catch(e:CancellationException){throw e}catch(e:Exception){message="OCR失敗："+e.message.orEmpty()}finally{busy=false}
                 }
-            }){Text("この画像の数字・英字を読取")}
+            }){Text("この画像の文字を読取")}
             if(ocr.isNotBlank()) {
                 Text("読取候補（誤認識あり。項目・名前を自分で照合）")
                 androidx.compose.foundation.text.selection.SelectionContainer{Text(ocr)}
+                val candidate=InventoryOcrCandidate.servant(ocr,knownNames)
+                candidate?.let{c->
+                    Text("差分候補（未確認）："+c.patch())
+                    TextButton(onClick={
+                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("所持差分候補",c.patch()))
+                        message="候補をコピーしました。差分更新で画像と照合してから保存してください。"
+                    }){Text("差分候補をコピー")}
+                }
             }
             Text(message)
         }

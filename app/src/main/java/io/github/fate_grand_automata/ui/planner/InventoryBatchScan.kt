@@ -48,7 +48,7 @@ object InventoryBatchScan{
                         // Always inspect changed frames; do not merge nearby values based on a fuzzy threshold.
                         if(previous?.contentEquals(pixels)==true)skipped++ else{
                             val text=InventoryFrameOcr.recognize(api,frame).take(1000)
-                            if(text.any{it.isDigit()})hits+=InventoryScanHit(at,text)
+                            if(text.any{it.isDigit()||it.code in 0x3040..0x30ff||it.code in 0x4e00..0x9fff})hits+=InventoryScanHit(at,text)
                         }
                         previous=pixels
                     }finally{frame.recycle()}
