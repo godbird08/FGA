@@ -62,7 +62,8 @@ object QuestLookup {
     }
     fun search(name:String)=parseSearch(get(searchUrl(name)))
     fun latestWithEnemies()=parseSearch(get("https://api.atlasacademy.io/basic/JP/quest/phase/latestEnemyData"))
-    fun phase(hit:Hit):AtlasImport.QuestPreview{
+    fun phase(hit:Hit):AtlasImport.QuestPreview=parsePhase(phaseRaw(hit),hit)
+    fun phaseRaw(hit:Hit):String{
         val raw=get(phaseUrl(hit.id,hit.phase))
         val root=JSONObject(raw)
         require(root.getLong("id")==hit.id && root.getInt("phase")==hit.phase)
@@ -73,8 +74,10 @@ object QuestLookup {
             val h=hashes.getString(0)
             val selected=get(phaseUrl(hit.id,hit.phase,h))
             require(JSONObject(selected).optString("enemyHash")==h){"敵構成の識別子が一致しません"}
-            return parsePhase(selected,hit)
+            parsePhase(selected,hit)
+            return selected
         }
-        return parsePhase(raw,hit)
+        parsePhase(raw,hit)
+        return raw
     }
 }

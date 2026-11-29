@@ -25,6 +25,8 @@ import kotlinx.coroutines.withContext
 fun QuestLookupPage(onDismiss:()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
+    val cache=remember(context){QuestCache(context)}
+    var recent by remember{mutableStateOf(emptyList<CachedQuest>())}
     var name by remember{mutableStateOf("")}
     var hits by remember{mutableStateOf(emptyList<QuestLookup.Hit>())}
     var busy by remember{mutableStateOf(false)}
@@ -43,6 +45,19 @@ fun QuestLookupPage(onDismiss:()->Unit) {
                     }catch(e:CancellationException){throw e}catch(e:Exception){message="検索失敗："+e.message.orEmpty()}finally{busy=false}
                 }
             }){Text(if(busy)"取得中" else "検索")}
+            Button(enabled=!busy,onClick={
+                busy=true
+                scope.launch{
+                    try{recent=withContext(Dispatchers.IO){cache.recent()};message="保存済み公開データ "+recent.size+"件"}
+                    catch(e:CancellationException){throw e}catch(e:Exception){message="読込失敗："+e.message.orEmpty()}finally{busy=false}
+                }
+            }){Text("過去に取得したクエストを表示（オフライン）")}
+            recent.forEach{c->
+                TextButton(enabled=!busy,onClick={
+                    preview=runCatching{c.preview()}.getOrNull()
+                    message="保存データ：現在の敵構成・開催状況は未確認"
+                }){Text(c.name+" / ID "+c.id+" Phase "+c.phase+" / "+java.text.DateFormat.getDateInstance().format(java.util.Date(c.savedAt)))}
+            }
             Text(message)
             val now=System.currentTimeMillis()/1000
             QuestLookup.ranked(hits,name,now).take(30).forEach{h->
@@ -51,8 +66,20 @@ fun QuestLookupPage(onDismiss:()->Unit) {
                 Button(enabled=!busy,onClick={
                     busy=true;preview=null;message=""
                     scope.launch{
-                        try{preview=withContext(Dispatchers.IO){QuestLookup.phase(h)};message="取得成功・敵構成を確認してください"}
-                        catch(e:CancellationException){throw e}catch(e:Exception){message="取得失敗："+e.message.orEmpty()}finally{busy=false}
+                        try{
+                            val fetched=withContext(Dispatchers.IO){
+                                val raw=QuestLookup.phaseRaw(h)
+                                val p=QuestLookup.parsePhase(raw,h)
+                                val saved=runCatching{cache.save(h,raw)}.isSuccess
+                                p to saved
+                            }
+                            preview=fetched.first;message="取得成功・敵構成を確認してください"+(if(fetched.second)"" else "（キャッシュ保存失敗）")
+                        }
+                        catch(e:CancellationException){throw e}catch(e:Exception){
+                            val cached=withContext(Dispatchers.IO){cache.read(h.id,h.phase)}
+                            preview=cached?.preview()
+                            message="取得失敗："+e.message.orEmpty()+(if(cached!=null)" / 過去のデータを表示（現行構成未確認）" else "")
+                        }finally{busy=false}
                     }
                 }){Text("敵情報を取得")}
             }
@@ -62,7 +89,9 @@ fun QuestLookupPage(onDismiss:()->Unit) {
                 Button(enabled=!busy,onClick={
                     val prefs=context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE)
                     val old=prefs.getString("roster","").orEmpty()
-                    message=if(prefs.edit().putString("roster",PlannerText.clearDamage(old)).putString("quest",p.text).putString("enemy_reference",EnemyReferenceText.encode(p.enemies)).commit())
+                    val enemies=EnemyReferenceText.encode(p.enemies)
+                    val same=prefs.getString("quest",null)==p.text&&prefs.getString("enemy_reference",null)==enemies
+                    message=if(prefs.edit().putString("roster",if(same)old else PlannerText.clearDamage(old)).putString("quest",p.text).putString("enemy_reference",enemies).commit())
                         "クエストを保存しました。編成候補画面で再計算してください。" else "保存失敗"
                 }){Text("このクエストを保存")}
             }
