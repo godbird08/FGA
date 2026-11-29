@@ -62,3 +62,26 @@ jobs:
               for np in x.get('noblePhantasms',[]):
                   print('NP SAMPLE',x.get('name'),np.get('id'),{k:np.get(k) for k in ('card','npGain','npDistribution','hits')},'fields',sorted(np.keys()))
           PY
+
+      - name: Inspect standard timed and card buffs
+        run: |
+          python3 - "$RUNNER_TEMP/servants.json" "$RUNNER_TEMP/equipment.json" <<'PY'
+          import collections,json,sys
+          for filename in sys.argv[1:]:
+              data=json.load(open(filename))
+              counter=collections.Counter()
+              samples={}
+              for x in data:
+                  for s in x.get('skills',[]):
+                      for f in s.get('functions',[]):
+                          for b in f.get('buffs',[]):
+                              if b.get('type') not in ('upAtk','upNpdamage','upCommandall','upDropnp'):continue
+                              v=(f.get('svals') or [{}])[0]
+                              key=(b.get('type'),f.get('funcType'),f.get('funcTargetType'),f.get('funcTargetTeam'),v.get('Rate'),v.get('Turn'),v.get('Count'),tuple(sorted(v)),tuple((k,bool(f.get(k))) for k in ('functvals','funcquestTvals','funcGroup')),json.dumps(b.get('tvals')),json.dumps(b.get('ckSelfIndv')),json.dumps(b.get('ckOpIndv')),json.dumps(b.get('script')))
+                              counter[key]+=1
+                              samples.setdefault(key,(x.get('name'),s.get('id'),v,b.get('vals'),b.get('buffGroup')))
+              print('BUFFS',filename)
+              for kind in ('upAtk','upNpdamage','upCommandall','upDropnp'):
+                  for key,n in [(key,n) for key,n in counter.most_common() if key[0]==kind][:6]:
+                      print(n,key,samples[key])
+          PY

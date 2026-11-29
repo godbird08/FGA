@@ -22,5 +22,8 @@ class InventoryUpdateTest {
     @Test fun newDataRequiresKnownFields(){
         assertFails{InventoryUpdate.preview(roster,ce,"C|?|1|?|?","")}
         assertFails{InventoryUpdate.preview(roster,ce,"","new|?|1")}
+        val public=InventoryUpdate.preview(roster,ce,"","new|?|1|9400340,?,4,20,?,?")
+        assertEquals(0,PlannerText.ce(public.ce).last().initial)
+        assertEquals(9400340L,PlannerText.ce(public.ce).last().details.id)
     }
 }

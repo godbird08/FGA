@@ -17,6 +17,8 @@ class InventoryDetailsTest{
         assertEquals(11,next.details.bond);assertEquals(16,next.details.cost)
         assertNull(next.append);assertNull(next.self);assertEquals(22L,next.details.skillIds[1])
         assertEquals(listOf(null,null,null),next.lowerDamage)
-        assertFails{InventoryUpdate.preview(a,c,"","X|?|?|?,?,3,?,?,?")}
+        val changed=InventoryUpdate.preview(a,c,"","X|?|?|?,?,3,?,?,?")
+        assertEquals(3,PlannerText.ce(changed.ce).single().details.lb)
+        assertEquals(0,PlannerText.ce(changed.ce).single().initial)
     }
 }

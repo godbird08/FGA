@@ -41,6 +41,7 @@ object InventoryUpdate {
                 continue
             }
             val details=f.getOrNull(3)?.let{InventoryDetails.ce(it,a?.details?:CeDetails())}?:a?.details?:CeDetails()
+            require(a!=null||f[1]!="?"||details.id!=null){"新規礼装は公開IDまたは初期NPが必要："+name}
             // The integrated planner resolves initial NP from the public CE ID and LB.
             // In the old manual planner, reset stale charge after a limit-break change.
             val safeInitial=if(a!=null&&a.details.lb!=details.lb&&f[1]=="?")0 else initial
