@@ -13,7 +13,7 @@ object InventoryUpdate {
         val eq=oldCe.associateBy{it.name}.toMutableMap()
         val report=mutableListOf<String>()
         val sr=rows(servantPatch);val er=rows(cePatch)
-        require(sr.all{it.size==5}&&er.all{it.size==3}){"列数不正"}
+        require(sr.all{it.size in 5..6}&&er.all{it.size in 3..4}){"列数不正"}
         require(sr.map{it[0]}.distinct().size==sr.size&&er.map{it[0]}.distinct().size==er.size){"同じ名前の更新が重複"}
         for(f in sr){
             val name=f[0];val a=sv[name]
@@ -21,10 +21,12 @@ object InventoryUpdate {
             val level=requireNotNull(num(1,a?.level)){"新規騎のLvが必要："+name}
             val np=requireNotNull(num(2,a?.np)){"新規騎の宝具Lvが必要："+name}
             val skills=if(f[3]=="?")a?.skills?:"?/?/?" else f[3].split('/').also{require(it.size==3)}.mapIndexed{i,s->if(s=="?")a?.skills?.split('/')?.get(i)?:"?" else s}.joinToString("/")
-            val changedSkills=a!=null&&skills!=a.skills
-            val next=OwnedAttacker(name,level,np,skills,if(changedSkills)null else a?.self,num(4,a?.append),if(changedSkills)null else a?.target,a?.lowerDamage?:List(3){null},if(changedSkills)null else a?.party)
+            val details=f.getOrNull(5)?.let{InventoryDetails.servant(it,a?.details?:ServantDetails())}?:a?.details?:ServantDetails()
+            val changedSkills=a!=null&&(skills!=a.skills||details.skillIds!=a.details.skillIds)
+            val changedAppend=a!=null&&details.appendLevels!=a.details.appendLevels
+            val next=OwnedAttacker(name,level,np,skills,if(changedSkills)null else a?.self,num(4,if(changedAppend)null else a?.append),if(changedSkills)null else a?.target,a?.lowerDamage?:List(3){null},if(changedSkills)null else a?.party,details)
             if(next!=a){
-                report+=name+"："+(a?.let{"Lv "+it.level+" / 宝具 "+it.np+" / "+it.skills+" / 装填 "+(it.append?:"?") }?:"新規")+" → Lv "+level+" / 宝具 "+np+" / "+skills+" / 装填 "+(next.append?:"?")+(if(changedSkills)"（NP効果は再確認）" else "")
+                report+=name+"："+(a?.let{"Lv "+it.level+" / 宝具 "+it.np+" / "+it.skills+" / 装填 "+(it.append?:"?") }?:"新規")+" → Lv "+level+" / 宝具 "+np+" / "+skills+" / 装填 "+(next.append?:"?")+(if(changedSkills)"（NP効果は再確認）" else "")+(if(a?.details!=details)" / 追加情報 "+details.encode() else "")
                 sv[name]=next
             }
         }
@@ -38,14 +40,15 @@ object InventoryUpdate {
                 eq.remove(name)
                 continue
             }
-            val next=OwnedCe(name,initial,count)
-            if(next!=a){report+=name+"："+(a?.let{"初期NP "+it.initial+" / "+it.count+"枚"}?:"新規")+" → 初期NP "+initial+" / "+count+"枚";eq[name]=next}
+            val details=f.getOrNull(3)?.let{InventoryDetails.ce(it,a?.details?:CeDetails())}?:a?.details?:CeDetails()
+            require(a==null||a.details.lb==details.lb||f[1]!="?") { "凸状態変更時は初期NPも明示してください："+name }
+            val next=OwnedCe(name,initial,count,details)
+            if(next!=a){report+=name+"："+(a?.let{"初期NP "+it.initial+" / "+it.count+"枚"}?:"新規")+" → 初期NP "+initial+" / "+count+"枚"+(if(a?.details!=details)" / 追加情報 "+details.encode() else "");eq[name]=next}
         }
         if(report.isEmpty())return InventoryDiff(roster,ce,emptyList())
         require(sv.size<=PartySearch.MAX_SERVANTS&&eq.size<=PartySearch.MAX_CE){"所持データ登録上限（500騎・1000種）を超えています"}
-        fun n(x:Int?)=x?.toString()?:"?"
-        val out=sv.values.joinToString("\n"){a->listOf(a.name,a.level,a.np,a.skills,n(a.self),n(a.append),n(a.target),"?","?","?",n(a.party)).joinToString("|")}
-        val outCe=eq.values.joinToString("\n"){a->a.name+"|"+a.initial+"|"+a.count}
+        val out=sv.values.joinToString("\n"){a->PlannerText.formatRoster(a.copy(lowerDamage=List(3){null}))}
+        val outCe=eq.values.joinToString("\n",transform=PlannerText::formatCe)
         PlannerText.roster(out);PlannerText.ce(outCe)
         return InventoryDiff(out,outCe,report)
     }

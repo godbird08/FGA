@@ -1,7 +1,7 @@
 package io.github.fate_grand_automata.ui.planner
 
 data class OwnedAttacker(val name: String, val level: Int, val np: Int, val skills: String,
-    val self: Int?, val append: Int?, val target: Int?, val lowerDamage: List<Int?>, val party: Int? = null) {
+    val self: Int?, val append: Int?, val target: Int?, val lowerDamage: List<Int?>, val party: Int? = null, val details:ServantDetails=ServantDetails()) {
     init {
         require(name.isNotBlank() && level in 1..120 && np in 1..5)
         require(skills.matches(Regex("(?:10|[1-9]|\\?)/(?:10|[1-9]|\\?)/(?:10|[1-9]|\\?)")))
@@ -9,7 +9,7 @@ data class OwnedAttacker(val name: String, val level: Int, val np: Int, val skil
         require(lowerDamage.size == 3 && lowerDamage.all { it == null || it >= 0 })
     }
 }
-data class OwnedCe(val name: String, val initial: Int, val count: Int) {
+data class OwnedCe(val name: String, val initial: Int, val count: Int, val details:CeDetails=CeDetails()) {
     init { require(name.isNotBlank() && initial in 0..100 && count in 1..999) }
 }
 data class QuestWaves(val name: String, val hp: List<List<Int>>) {
@@ -97,11 +97,11 @@ object PlannerText {
     fun clearDamage(text: String): String = text.lineSequence().joinToString("\n") { line ->
         if (line.isBlank() || line.trimStart().startsWith('#')) line else {
             val f = line.split('|')
-            if (f.size in 10..11) (f.take(7) + listOf("?", "?", "?") + f.drop(10)).joinToString("|") else line
+            if (f.size in 10..12) (f.take(7) + listOf("?", "?", "?") + f.drop(10)).joinToString("|") else line
         }
     }
-    fun roster(text: String) = rows(text).map { line -> val f = line.split('|').map { it.trim() }; require(f.size in 10..11) { "所持アタッカーの列数: $line" }
-        OwnedAttacker(f[0], f[1].toInt(), f[2].toInt(), f[3], maybe(f[4]),maybe(f[5]),maybe(f[6]),f.subList(7,10).map(::maybe),f.getOrNull(10)?.let(::maybe)) }
+    fun roster(text: String) = rows(text).map { line -> val f = line.split('|').map { it.trim() }; require(f.size in 10..12) { "所持アタッカーの列数: $line" }
+        OwnedAttacker(f[0], f[1].toInt(), f[2].toInt(), f[3], maybe(f[4]),maybe(f[5]),maybe(f[6]),f.subList(7,10).map(::maybe),f.getOrNull(10)?.let(::maybe),f.getOrNull(11)?.let{InventoryDetails.servant(it)}?:ServantDetails()) }
     /** Apply an explicitly selected skill reference to a single exact-name roster entry.
      * No ownership or skill upgrade inference; invalidate existing cross-party damage assumptions. */
     fun applyChargeReference(text: String, ref: ChargeReference): String {
@@ -114,7 +114,7 @@ object PlannerText {
             if (line.isBlank() || line.trimStart().startsWith('#')) line else {
                 val f = line.split('|').map { it.trim() }.toMutableList()
                 if (f.first() != ref.name) line else {
-                    require(f.size in 10..11)
+                    require(f.size in 10..12)
                     f[4] = ref.self.toString()
                     f[6] = requireNotNull(ref.target).toString()
                     if (f.size == 10) f.add(ref.party.toString()) else f[10] = ref.party.toString()
@@ -123,7 +123,16 @@ object PlannerText {
             }
         }.also { roster(it) }
     }
-    fun ce(text: String) = rows(text).map { line -> val f = fields(line,3); OwnedCe(f[0],f[1].toInt(),f[2].toInt()) }
+    fun ce(text: String) = rows(text).map { line -> val f=line.split('|').map{it.trim()};require(f.size in 3..4);OwnedCe(f[0],f[1].toInt(),f[2].toInt(),f.getOrNull(3)?.let{InventoryDetails.ce(it)}?:CeDetails()) }
+    fun formatRoster(a:OwnedAttacker):String{
+        fun n(v:Int?)=v?.toString()?:"?"
+        val base=listOf(a.name,a.level,a.np,a.skills,n(a.self),n(a.append),n(a.target),n(a.lowerDamage[0]),n(a.lowerDamage[1]),n(a.lowerDamage[2]),n(a.party)).joinToString("|")
+        return if(a.details==ServantDetails())base else base+"|"+a.details.encode()
+    }
+    fun formatCe(a:OwnedCe):String{
+        val base=a.name+"|"+a.initial+"|"+a.count
+        return if(a.details==CeDetails())base else base+"|"+a.details.encode()
+    }
     fun quest(text: String): QuestWaves {
         val r = rows(text); require(r.size == 4) { "クエスト名と3 Waveが必要" }
         return QuestWaves(r[0],r.drop(1).map { line -> line.split(',').map { it.trim().toInt() } })

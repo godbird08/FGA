@@ -25,10 +25,10 @@ fun BondPlanningPage(onDismiss:()->Unit) {
     val scope=rememberCoroutineScope()
     var total by remember{mutableStateOf(prefs.getString("cost","").orEmpty())}
     var members by remember{mutableStateOf(prefs.getString("members",null)?:runCatching{
-        PlannerText.roster(source.getString("roster","").orEmpty()).joinToString("\n"){it.name+"||0"}
+        PlannerText.roster(source.getString("roster","").orEmpty()).joinToString("\n"){it.name+"|"+(it.details.cost?.toString()?:"")+"|0"}
     }.getOrDefault(""))}
     var ce by remember{mutableStateOf(prefs.getString("ce",null)?:runCatching{
-        PlannerText.ce(source.getString("ce","").orEmpty()).joinToString("\n"){it.name+"||0"}
+        PlannerText.ce(source.getString("ce","").orEmpty()).joinToString("\n"){it.name+"|"+(it.details.cost?.toString()?:"")+"|0"}
     }.getOrDefault(""))}
     var eventName by remember{mutableStateOf(prefs.getString("event_name","").orEmpty())}
     var eventMode by remember{mutableStateOf(false)}
