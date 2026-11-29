@@ -9,7 +9,7 @@ object IntegratedAutoPlan {
     data class Reference(val attacker:OwnedAttacker,val baseAtk:Int,val clazz:String,val attribute:String,
         val card:NpCard,val multiplier:Double,val charge:ChargeReference)
     data class Catalog(val servants:List<JSONObject>,val equipment:List<JSONObject>,val generated:Long)
-    data class Candidate(val plan:SlotPlan,val margin:Long?)
+    data class Candidate(val plan:SlotPlan,val margin:Long?,val turns:Int=3,val bonus:Int=plan.rearBond)
     data class Result(val candidates:List<Candidate>,val examined:Int,val limited:Boolean,val notes:List<String>)
     private fun objects(a:JSONArray)=List(a.length()){a.getJSONObject(it)}
     fun catalog(raw:String):Catalog{
@@ -34,15 +34,14 @@ object IntegratedAutoPlan {
         return if(strengths[a]==e)2.0 else if(strengths[e]==a)0.5 else 1.0
     }
     fun attribute(a:String,e:String):Double?{
-        if(a !in setOf("man","earth","sky","star","beast")||e !in setOf("man","earth","sky","star","beast"))return null
-        val strong=mapOf("man" to "sky","sky" to "earth","earth" to "man","star" to "beast","beast" to "star")
-        return if(strong[a]==e)1.1 else if(strong[e]==a)0.9 else 1.0
+        val aa=if(a=="man")"human" else a
+        val ee=if(e=="man")"human" else e
+        if(aa !in setOf("human","earth","sky","star","beast")||ee !in setOf("human","earth","sky","star","beast"))return null
+        val strong=mapOf("human" to "sky","sky" to "earth","earth" to "human","star" to "beast","beast" to "star")
+        return if(strong[aa]==ee)1.1 else if(strong[ee]==aa)0.9 else 1.0
     }
-    fun reference(a:OwnedAttacker,x:JSONObject):Reference{
+    fun chargeReference(a:OwnedAttacker,x:JSONObject):ChargeReference{
         require(x.optString("name")==a.name){"名前不一致"}
-        val clazz=x.getString("className");require(clazz in classes){"未対応クラス"}
-        val attr=x.getString("attribute");require(attribute(attr,attr)!=null){"属性不明"}
-        val atk=requireNotNull(growth(x,a.level)){"ATK成長値なし"}
         val levels=AtlasSkillImport.parseLevels(a.skills)
         val skills=objects(x.getJSONArray("skills"))
         val ids=(1..3).map{n->
@@ -61,6 +60,14 @@ object IntegratedAutoPlan {
             require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition","lossHp","lossHpPer","instantDeath")}){"配置・HP変化スキル"}
             require(fs.none{it.optString("funcTargetType")=="ptOne"}||ref.effects.any{it.skill==n&&it.target=="ptOne"}){"別対象の選択が必要"}
         }
+        return ref
+    }
+    fun reference(a:OwnedAttacker,x:JSONObject):Reference{
+        require(x.optString("name")==a.name){"名前不一致"}
+        val clazz=x.getString("className");require(clazz in classes){"未対応クラス"}
+        val attr=x.getString("attribute");require(attribute(attr,attr)!=null){"属性不明"}
+        val atk=requireNotNull(growth(x,a.level)){"ATK成長値なし"}
+        val ref=chargeReference(a,x)
         val nps=objects(x.getJSONArray("noblePhantasms")).filter{a.details.npId==null||it.optLong("id")==a.details.npId}.distinctBy{it.getLong("id")}
         require(nps.size==1){"宝具強化・再臨状態未確定"}
         val np=nps.single()
@@ -75,18 +82,20 @@ object IntegratedAutoPlan {
         require(v.keys().asSequence().toSet().all{it in setOf("Rate","Value","Turn","Count")}){"特殊宝具倍率"}
         require(listOf("functvals","funcquestTvals","funcGroup").none{(f.optJSONArray(it)?.length()?:0)>0}){"条件付き宝具"}
         require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition")}){"退場・交代宝具"}
-        val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else 9+it}
+        val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else if(it==10)20 else 9+it}
         return Reference(a.copy(self=ref.self,party=ref.party,target=ref.target,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
             atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref)
     }
-    fun margin(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):Long?{
+    fun damage(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):List<Int>?{
         val classAtk=when(r.clazz){"archer"->0.95;"lancer"->1.05;"caster","assassin"->0.9;"berserker"->1.1;else->1.0}
         return enemies.map{e->
             val aff=affinity(r.clazz,e.clazz?:return null)?:return null
             val attr=attribute(r.attribute,e.attribute?:return null)?:return null
-            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0,e.hp)).estimatedMargin
-        }.minOrNull()
+            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
     }
+    fun margin(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):Long? =
+        damage(r,ce,enemies)?.zip(enemies)?.minOfOrNull{(d,e)->d.toLong()-e.hp}
     fun search(owned:List<OwnedAttacker>,ces:List<OwnedCe>,quest:QuestWaves,enemies:List<AtlasImport.EnemyReference>,
                catalog:Catalog,cap:Int,bondMembers:List<BondMember>,bondEquipment:List<BondEquipment>,event:String="",bondFirst:Boolean=false):Result{
         require(cap in 1..200)
@@ -112,7 +121,14 @@ object IntegratedAutoPlan {
             }
             r?.let{v->allMembers.singleOrNull{it.name==a.name}?.let{v.copy(attacker=v.attacker.copy(details=v.attacker.details.copy(cost=it.cost)))}}
         }
-        if(references.size<3||allCe.isEmpty())return Result(emptyList(),0,false,notes+listOf("計算対応の3騎・礼装が不足"))
+        if(references.isEmpty()||allCe.isEmpty())return Result(emptyList(),0,false,notes+listOf("計算対応の攻撃役・礼装が不足"))
+        val support=owned.mapNotNull{a->
+            val x=exact(catalog.servants,a.name,a.details.id)?:return@mapNotNull null
+            val m=allMembers.singleOrNull{it.name==a.name}?:return@mapNotNull null
+            runCatching{CarrySupport(a.name,m.cost,chargeReference(a,x))}.getOrNull()
+        }
+        val carry=IntegratedCarrySearch.find(references,allCe,quest,enemies,support,allMembers,equipment,cap,event,bondFirst)
+        if(references.size<3)return Result(carry.candidates,carry.examined,carry.limited,notes+listOf("各1宝具の攻撃役3騎不足。連射候補のみ評価"))
         val ranked=references.sortedByDescending{it.baseAtk*it.multiplier*it.card.factor+1000*((it.attacker.self?:0)+(it.attacker.party?:0))}
         val selected=ranked.take(60)
         val equip=allCe.sortedWith(compareByDescending<OwnedCe>{drops[it.name]?:0}.thenByDescending{it.initial}.thenByDescending{it.details.atk?:0}.thenBy{it.details.cost}).take(60)
@@ -122,7 +138,7 @@ object IntegratedAutoPlan {
             val hp=quest.hp[w-1].maxOrNull()!!
             matrix[EquipDamageKey(r.attacker.name,c.name,w)]=(hp.toLong()+m).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
         }
-        if(matrix.isEmpty())return Result(emptyList(),0,false,notes+"敵クラス・属性が対応外")
+        if(matrix.isEmpty())return Result(carry.candidates,carry.examined,carry.limited,notes+"敵クラス・属性が対応外")
         val search=PartySearch.search(selected.map{it.attacker},equip,quest,eventDrops=drops,damageByEquip=matrix,frontCost={a,c->
             a.indices.all{i->EquipDamageKey(a[i].name,c[i].name,i+1) in matrix} &&
             a.sumOf{it.details.cost!!}+c.sumOf{it.details.cost!!}<=cap
@@ -144,6 +160,7 @@ object IntegratedAutoPlan {
             Candidate(SlotPlan(quest.name,members,3,front+rear.cost,event,rear.eventDrop+o.ces.sumOf{drops[it.name]?:0},rear.bonus,emptyList(),System.currentTimeMillis(),
                 steps,"通常全体宝具・即時NPのみの基本火力試算。バフ・ギミック・実戦未確認。"),o.minMargin)
         }.sortedWith(compareByDescending<Candidate>{it.plan.drop}.thenByDescending{it.plan.rearBond}.thenByDescending{it.margin?:Long.MIN_VALUE})
-        return Result(result.take(5),search.examined,search.truncated||selected.size<references.size||equip.size<allCe.size,notes+listOf("計算対象 "+selected.size+"騎 / "+equip.size+"礼装（コスト確認 "+allMembers.size+"騎）"))
+        val combined=(result+carry.candidates).sortedWith(compareBy<Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{if(bondFirst)it.bonus else it.margin?:Long.MIN_VALUE}.thenBy{it.plan.steps.size})
+        return Result(combined.take(5),search.examined+carry.examined,search.truncated||carry.limited||selected.size<references.size||equip.size<allCe.size,notes+listOf("計算対象 "+selected.size+"騎 / "+equip.size+"礼装（コスト確認 "+allMembers.size+"騎）"))
     }
 }

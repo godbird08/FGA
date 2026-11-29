@@ -1,0 +1,99 @@
+package io.github.fate_grand_automata.ui.planner
+
+data class CarrySupport(val name:String,val cost:Int,val charge:ChargeReference)
+data class CarryCharge(val label:String,val percent:Int){
+    init{require(label.isNotBlank()&&percent in 1..300)}
+}
+data class CarryTurn(val wave:Int,val charges:List<CarryCharge>,val np:Int)
+data class CarrySequence(val turns:List<CarryTurn>,val margin:Long)
+/** One attacker; each charge skill used at most once, no refund, no cards, no enemy actions.
+ * Damage may take several turns; all enemy HPs are tracked. Pure planning, not game input. */
+object CarrySequencePlanner{
+    fun search(q:QuestWaves,damage:List<List<Int>>,initial:Int,charges:List<CarryCharge>):CarrySequence?{
+        require(damage.size==3&&damage.indices.all{damage[it].size==q.hp[it].size})
+        require(initial in 0..300&&charges.size<=9&&damage.flatten().all{it>=0})
+        val waves=mutableListOf<Int>()
+        var margin=Long.MAX_VALUE
+        for(w in 0..2){
+            if(damage[w].any{it==0})return null
+            val turns=q.hp[w].zip(damage[w]).maxOf{(h,d)->(h.toLong()+d-1)/d}
+            if(turns>6||waves.size+turns>6)return null
+            repeat(turns.toInt()){waves+=w+1}
+            margin=minOf(margin,q.hp[w].zip(damage[w]).minOf{(h,d)->d.toLong()*turns-h})
+        }
+        val full=(1 shl charges.size)-1
+        val sums=IntArray(full+1){m->charges.indices.filter{(m and (1 shl it))!=0}.sumOf{charges[it].percent}}
+        if(initial+sums[full]<100*waves.size)return null
+        val failed=hashSetOf<Pair<Int,Int>>()
+        fun visit(i:Int,remaining:Int,np:Int):List<CarryTurn>?{
+            if(i==waves.size)return emptyList()
+            if(!failed.add(i to remaining))return null
+            val deficit=(100-np).coerceAtLeast(0)
+            if(sums[remaining]+np<(waves.size-i)*100)return null
+            val choices=mutableListOf<Int>()
+            if(deficit==0)choices+=0 else {
+                var m=remaining
+                while(m!=0){
+                    if(sums[m]>=deficit&&charges.indices.all{j->(m and (1 shl j))==0||sums[m]-charges[j].percent<deficit})choices+=m
+                    m=(m-1) and remaining
+                }
+            }
+            for(m in choices.sortedWith(compareBy<Int>{sums[it]}.thenBy{Integer.bitCount(it)})){
+                val rest=visit(i+1,remaining xor m,0)?:continue
+                return listOf(CarryTurn(waves[i],charges.indices.filter{(m and (1 shl it))!=0}.map{charges[it]},np+sums[m]))+rest
+            }
+            return null
+        }
+        return visit(0,full,initial)?.let{CarrySequence(it,margin)}
+    }
+}
+object IntegratedCarrySearch{
+    data class Result(val candidates:List<IntegratedAutoPlan.Candidate>,val examined:Int,val limited:Boolean)
+    private fun charges(s:CarrySupport,carry:String):List<CarryCharge> = s.charge.effects.groupBy{it.skill}.mapNotNull{(slot,effects)->
+        val applicable=effects.filter{it.target in setOf("ptOne","ptAll")||(it.target=="self"&&s.name==carry)}
+        val value=applicable.sumOf{it.percent}
+        if(value==0)null else CarryCharge(s.name+" S"+slot+(if(effects.any{it.target=="ptOne"})" → "+carry else ""),value)
+    }
+    fun find(refs:List<IntegratedAutoPlan.Reference>,ces:List<OwnedCe>,q:QuestWaves,enemies:List<AtlasImport.EnemyReference>,
+             supports:List<CarrySupport>,members:List<BondMember>,equipment:List<BondEquipment>,cap:Int,event:String,bondFirst:Boolean):Result{
+        val drops=equipment.associate{it.name to it.eventDrop}
+        val selected=refs.sortedByDescending{it.baseAtk*it.multiplier*it.card.factor}.take(12)
+        val ce=ces.sortedWith(compareByDescending<OwnedCe>{it.initial}.thenByDescending{it.details.atk?:0}.thenByDescending{drops[it.name]?:0}.thenBy{it.details.cost}).take(8)
+        val out=mutableListOf<IntegratedAutoPlan.Candidate>()
+        var examined=0;var limited=selected.size<refs.size||ce.size<ces.size
+        for(r in selected){
+            val a=r.attacker
+            val own=CarrySupport(a.name,a.details.cost!!,r.charge)
+            val others=supports.filter{it.name!=a.name&&charges(it,a.name).isNotEmpty()}
+                .sortedWith(compareByDescending<CarrySupport>{charges(it,a.name).sumOf{c->c.percent}}.thenBy{it.cost})
+            if(others.size>10)limited=true
+            val pool=others.take(10)
+            val pairs=pool.flatMapIndexed{i,x->pool.drop(i+1).map{y->x to y}}
+                .sortedWith(compareByDescending<Pair<CarrySupport,CarrySupport>>{charges(it.first,a.name).sumOf{c->c.percent}+charges(it.second,a.name).sumOf{c->c.percent}}.thenBy{it.first.cost+it.second.cost})
+            if(pairs.size>12)limited=true
+            for(c in ce){
+                val damage=(1..3).map{w->IntegratedAutoPlan.damage(r,c,enemies.filter{it.wave==w})?:emptyList()}
+                if(damage.any{it.isEmpty()})continue
+                for((x,y) in pairs.take(12)){
+                    examined++
+                    val front=own.cost+x.cost+y.cost+c.details.cost!!
+                    if(front>cap)continue
+                    val sequence=CarrySequencePlanner.search(q,damage,c.initial+(a.append?:0),charges(own,a.name)+charges(x,a.name)+charges(y,a.name))?:continue
+                    val rear=BondPlanning.rear(setOf(a.name,x.name,y.name),mapOf(c.name to 1),members,equipment,cap-front,
+                        preferBondBonus=bondFirst,preferEvent=event.isNotBlank(),equipmentSlots=4)?:continue
+                    val e=rear.equipment
+                    val lineup=listOf(SlotMember(a.name,c.name),SlotMember(x.name,e.getOrNull(0)?.name.orEmpty()),SlotMember(y.name,e.getOrNull(1)?.name.orEmpty()))+
+                        rear.members.mapIndexed{i,m->SlotMember(m.name,e.getOrNull(i+2)?.name.orEmpty())}+SlotMember("フレンド（後衛）","要確認",true)
+                    val steps=sequence.turns.flatMapIndexed{i,turn->turn.charges.map{"T"+(i+1)+" W"+turn.wave+" "+it.label+"（NP+"+it.percent+"%）"}+
+                        ("T"+(i+1)+" W"+turn.wave+" "+a.name+" 宝具（計算NP "+turn.np+"%）")}
+                    val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(2).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
+                        "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。")
+                    out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
+                    out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
+                    if(out.size>5)out.removeAt(out.lastIndex)
+                }
+            }
+        }
+        return Result(out,examined,limited)
+    }
+}

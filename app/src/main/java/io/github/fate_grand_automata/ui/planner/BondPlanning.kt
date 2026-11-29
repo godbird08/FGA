@@ -30,13 +30,13 @@ object BondPlanning {
         return dp
     }
     fun rear(frontNames:Set<String>,usedCe:Map<String,Int>,members:List<BondMember>,equipment:List<BondEquipment>,
-             remainingCost:Int,slots:Int=2,preferBondBonus:Boolean=false,preferEvent:Boolean=false):BondRear? {
-        require(slots in 1..3 && remainingCost in 0..200 && members.size<=500 && equipment.size<=PartySearch.MAX_CE)
+             remainingCost:Int,slots:Int=2,preferBondBonus:Boolean=false,preferEvent:Boolean=false,equipmentSlots:Int=slots):BondRear? {
+        require(slots in 1..3 && equipmentSlots in slots..5 && remainingCost in 0..200 && members.size<=500 && equipment.size<=PartySearch.MAX_CE)
         require(members.map{it.name}.distinct().size==members.size && equipment.map{it.name}.distinct().size==equipment.size)
         require(usedCe.values.all{it>=0})
         val m=choices(members.filter{it.name !in frontNames},slots,remainingCost,{it.cost},{it.priority})
-        val available=equipment.flatMap{e->List((e.count-(usedCe[e.name]?:0)).coerceIn(0,slots)){e}}
-        val e=choices(available,slots,remainingCost,{it.cost},{if(preferEvent)it.eventDrop*301+it.bonus else it.bonus})
+        val available=equipment.flatMap{e->List((e.count-(usedCe[e.name]?:0)).coerceIn(0,equipmentSlots)){e}}
+        val e=choices(available,equipmentSlots,remainingCost,{it.cost},{if(preferEvent)it.eventDrop*501+it.bonus else it.bonus})
         var best:BondRear?=null
         val compare=if(preferEvent)compareBy<BondRear>{it.eventDrop}.thenBy{it.bonus}.thenBy{it.priority}.thenByDescending{it.cost}
             else if(preferBondBonus)compareBy<BondRear>{it.bonus}.thenBy{it.priority}.thenByDescending{it.cost}
@@ -44,7 +44,7 @@ object BondPlanning {
         for((mk,mv) in m) {
             if(mk.first!=slots)continue
             for((ek,ev) in e) {
-                if(ek.first>slots || mk.second+ek.second>remainingCost)continue
+                if(ek.first>equipmentSlots || mk.second+ek.second>remainingCost)continue
                 val candidate=BondRear(mv.items,ev.items,mk.second+ek.second)
                 if(best==null || compare.compare(candidate,best)>0)best=candidate
             }
