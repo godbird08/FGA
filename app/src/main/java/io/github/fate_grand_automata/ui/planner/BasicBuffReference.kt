@@ -1,0 +1,103 @@
+package io.github.fate_grand_automata.ui.planner
+import org.json.JSONObject
+
+data class BasicBuff(val slot:Int,val target:String,val type:String,val percent:Double,val turns:Int){
+    init{require(slot in 1..3&&target in setOf("self","ptAll","ptOne")&&type in setOf("upAtk","upNpdamage")&&percent in 0.0..100.0&&turns in 1..6)}
+}
+/** Only simple positive timed effects. Conditional/card/trait-specific effects are not inferred. */
+object BasicBuffReference{
+    private fun empty(x:JSONObject,key:String)=!x.has(key)||x.isNull(key)||x.optJSONArray(key)?.length()==0||x.optJSONObject(key)?.length()==0
+    fun inspect(a:OwnedAttacker,x:JSONObject):List<BasicBuff>{
+        val skills=x.optJSONArray("skills")?:return emptyList()
+        val levels=runCatching{AtlasSkillImport.parseLevels(a.skills)}.getOrNull()?:return emptyList()
+        val out=mutableListOf<BasicBuff>()
+        for(n in 1..3){
+            val id=a.details.skillIds[n-1]
+            val matches=(0 until skills.length()).map{skills.getJSONObject(it)}.filter{it.optInt("num")==n&&(id==null||it.optLong("id")==id)}.distinctBy{it.optLong("id")}
+            val s=matches.singleOrNull()?:continue
+            val fs=s.optJSONArray("functions")?:continue
+            val functions=(0 until fs.length()).map{fs.getJSONObject(it)}
+            // Do not model skills with known resource loss, party changes or transformations.
+            if(functions.any{it.optString("funcType") in setOf("lossNp","lossHp","lossHpPer","withdraw","replaceMember","transformServant","changeServant","movePosition","instantDeath")})continue
+            for(f in functions){
+                if(f.optString("funcType")!="addState"||f.optString("funcTargetTeam")!="player")continue
+                val target=f.optString("funcTargetType");if(target !in setOf("self","ptAll","ptOne"))continue
+                if(!listOf("functvals","funcquestTvals","funcGroup").all{empty(f,it)})continue
+                val buffs=f.optJSONArray("buffs")?:continue
+                if(buffs.length()!=1)continue
+                val b=buffs.getJSONObject(0);val type=b.optString("type")
+                if(type !in setOf("upAtk","upNpdamage"))continue
+                if(!listOf("tvals","ckSelfIndv","ckOpIndv","script","vals").all{empty(b,it)})continue
+                val v=f.optJSONArray("svals")?.optJSONObject(levels[n-1]-1)?:continue
+                if(v.keys().asSequence().any{it !in setOf("Rate","Value","Turn","Count")})continue
+                val raw=v.optInt("Value",-1);val turns=v.optInt("Turn",-1)
+                if(v.optInt("Rate",-1)!=1000||v.optInt("Count",0)!=-1||raw !in 1..1000||turns !in 1..6)continue
+                out+=BasicBuff(n,target,type,raw/10.0,turns)
+            }
+        }
+        return out
+    }
+}
+data class TimedCarrySkill(val label:String,val charge:Int,val buffs:List<BasicBuff>){
+    init{require(label.isNotBlank()&&charge in 0..300&&(charge>0||buffs.isNotEmpty()))}
+}
+data class TimedCarryResult(val sequence:CarrySequence?,val limited:Boolean)
+/** Beam search of a single-carry NP-only model. Each skill can be used once; no assumed refund. */
+object TimedCarryPlanner{
+    private data class Node(val wave:Int,val hp:List<Int>,val usedAt:List<Int>,val steps:List<CarryTurn>,val margin:Long)
+    private data class Key(val wave:Int,val hp:List<Int>,val usedAt:List<Int>)
+    fun search(q:QuestWaves,base:List<List<Int>>,initial:Int,skills:List<TimedCarrySkill>,budget:Int=8192):TimedCarryResult{
+        require(skills.size<=9&&initial in 0..300&&budget in 1..8192)
+        require(base.size==3&&base.indices.all{base[it].size==q.hp[it].size&&base[it].all{d->d>=0}})
+        val total=skills.sumOf{it.charge}+initial
+        if(total<300)return TimedCarryResult(null,false)
+        val full=(1 shl skills.size)-1
+        var beam=listOf(Node(0,q.hp.first(),List(skills.size){-1},emptyList(),Long.MAX_VALUE))
+        var visited=0;var limited=false
+        for(turn in 0 until minOf(6,total/100)){
+            val next=linkedMapOf<Key,Node>();val wins=mutableListOf<Node>()
+            for(n in beam){
+                val used=n.usedAt.indices.filter{n.usedAt[it]>=0}.sumOf{1 shl it}
+                val remaining=full xor used
+                val before=if(turn==0)initial else 0
+                var sub=remaining
+                while(true){
+                    if(++visited>budget)return TimedCarryResult(wins.minByOrNull{it.steps.sumOf{s->s.charges.size}}?.let{CarrySequence(it.steps,it.margin)},true)
+                    val chosen=skills.indices.filter{(sub and (1 shl it))!=0}
+                    val np=before+chosen.sumOf{skills[it].charge}
+                    if(np>=100){
+                        val usedAt=n.usedAt.mapIndexed{i,v->if(i in chosen)turn else v}
+                        val active=skills.flatMapIndexed{i,s->s.buffs.filter{usedAt[i]>=0&&turn-usedAt[i]<it.turns}}
+                        val atk=active.filter{it.type=="upAtk"}.sumOf{it.percent}
+                        val power=active.filter{it.type=="upNpdamage"}.sumOf{it.percent}
+                        val damage=base[n.wave].map{(it*(1+atk/100)*(1+power/100)).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()}
+                        val hp=n.hp.mapIndexed{i,h->(h-damage[i]).coerceAtLeast(0)}
+                        val clear=hp.all{it==0}
+                        val wave=if(clear)n.wave+1 else n.wave
+                        val margin=if(clear)minOf(n.margin,n.hp.indices.filter{n.hp[it]>0}.minOf{damage[it].toLong()-n.hp[it]})else n.margin
+                        val step=CarryTurn(n.wave+1,chosen.map{i->
+                            val s=skills[i]
+                            CarryCharge(s.label+(if(s.buffs.isEmpty())"" else " / "+s.buffs.joinToString{(if(it.type=="upAtk")"攻撃" else "宝具威力")+"+"+it.percent+"% "+it.turns+"T"}),s.charge)
+                        },np)
+                        val candidate=Node(wave,if(wave==3)emptyList()else if(clear)q.hp[wave]else hp,usedAt,n.steps+step,margin)
+                        if(wave==3)wins+=candidate else {
+                            val left=skills.indices.filter{usedAt[it]<0}.sumOf{skills[it].charge}
+                            if(left>=100*(3-wave))next.putIfAbsent(Key(wave,candidate.hp,usedAt),candidate)
+                        }
+                    }
+                    if(sub==0)break
+                    sub=(sub-1) and remaining
+                }
+            }
+            if(wins.isNotEmpty()){
+                val win=wins.sortedWith(compareBy<Node>{it.steps.sumOf{s->s.charges.size}}.thenByDescending{it.margin}).first()
+                return TimedCarryResult(CarrySequence(win.steps,win.margin),limited)
+            }
+            val sorted=next.values.sortedWith(compareByDescending<Node>{it.wave}.thenBy{it.hp.sumOf{h->h.toLong()}}.thenByDescending{n->skills.indices.filter{n.usedAt[it]<0}.sumOf{skills[it].charge}})
+            if(sorted.size>24)limited=true
+            beam=sorted.take(24)
+            if(beam.isEmpty())break
+        }
+        return TimedCarryResult(null,limited)
+    }
+}

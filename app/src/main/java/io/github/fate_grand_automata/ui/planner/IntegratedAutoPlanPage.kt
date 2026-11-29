@@ -76,7 +76,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
                 r.notes.take(25).forEach{Text(it)}
             }
             Text(message)
-            Text("強化状態が複数ある騎・特殊クラス・単体宝具などは除外。連射は即時NP付与のみ・回収0%のモデル。通常カード、バフ、礼装固有効果、交代、退場、ギミックは未対応。表示は実戦成功保証ではありません。")
+            Text("強化状態が複数ある騎・特殊クラス・単体宝具などは除外。連射は即時NP付与・一部の通常攻撃力/宝具威力バフを試算。回収0%。通常カード、カード色バフ、礼装固有効果、交代、退場、ギミックは未対応。表示は実戦成功保証ではありません。")
         }
     },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})
 }

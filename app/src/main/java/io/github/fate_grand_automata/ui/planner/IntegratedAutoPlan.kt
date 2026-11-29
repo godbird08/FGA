@@ -7,7 +7,7 @@ import org.json.JSONObject
  * The model intentionally omits buffs, refund, passive/conditional effects and gimmicks. */
 object IntegratedAutoPlan {
     data class Reference(val attacker:OwnedAttacker,val baseAtk:Int,val clazz:String,val attribute:String,
-        val card:NpCard,val multiplier:Double,val charge:ChargeReference)
+        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList())
     data class Catalog(val servants:List<JSONObject>,val equipment:List<JSONObject>,val generated:Long)
     data class Candidate(val plan:SlotPlan,val margin:Long?,val turns:Int=3,val bonus:Int=plan.rearBond)
     data class Result(val candidates:List<Candidate>,val examined:Int,val limited:Boolean,val notes:List<String>)
@@ -84,7 +84,7 @@ object IntegratedAutoPlan {
         require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition")}){"退場・交代宝具"}
         val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else if(it==10)20 else 9+it}
         return Reference(a.copy(self=ref.self,party=ref.party,target=ref.target,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
-            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref)
+            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x))
     }
     fun damage(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):List<Int>?{
         val classAtk=when(r.clazz){"archer"->0.95;"lancer"->1.05;"caster","assassin"->0.9;"berserker"->1.1;else->1.0}
@@ -125,7 +125,7 @@ object IntegratedAutoPlan {
         val support=owned.mapNotNull{a->
             val x=exact(catalog.servants,a.name,a.details.id)?:return@mapNotNull null
             val m=allMembers.singleOrNull{it.name==a.name}?:return@mapNotNull null
-            runCatching{CarrySupport(a.name,m.cost,chargeReference(a,x))}.getOrNull()
+            runCatching{CarrySupport(a.name,m.cost,chargeReference(a,x),BasicBuffReference.inspect(a,x))}.getOrNull()
         }
         val carry=IntegratedCarrySearch.find(references,allCe,quest,enemies,support,allMembers,equipment,cap,event,bondFirst)
         if(references.size<3)return Result(carry.candidates,carry.examined,carry.limited,notes+listOf("各1宝具の攻撃役3騎不足。連射候補のみ評価"))
