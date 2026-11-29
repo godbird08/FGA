@@ -330,6 +330,25 @@ class SkillMakerViewModel @AssistedInject constructor(
         revertToPreviousEnemyTarget()
     }
 
+    /** Replaces only this editor's draft; Done is still required to save the battle config. */
+    fun loadPlannedCommand(command: String) {
+        require(io.github.fate_grand_automata.ui.planner.PlannedCommand.isValid(command))
+        val entries = SkillMakerModel(command).skillCommand.toMutableList()
+        val final = entries.last() as? SkillMakerEntry.Action
+        val attack = final?.action as? AutoSkillAction.Atk
+        if (attack != null) entries[entries.lastIndex] = SkillMakerEntry.Next.Wave(attack)
+        model.skillCommand.clear()
+        model.skillCommand.addAll(entries)
+        _currentIndex.intValue = entries.lastIndex
+        _wave.intValue = entries.count { it is SkillMakerEntry.Next.Wave } + 1
+        _turn.intValue = entries.count { it is SkillMakerEntry.Next } + 1
+        _commandSpellRemaining.intValue = MAX_COMMAND_SPELLS
+        _enemyTarget.value = null
+        currentSkill = '0'
+        back()
+        saveState()
+    }
+
     fun clearAll() {
         _currentIndex.intValue = model.skillCommand.lastIndex
 

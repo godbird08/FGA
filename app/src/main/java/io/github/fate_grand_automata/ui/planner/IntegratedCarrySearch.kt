@@ -1,7 +1,7 @@
 package io.github.fate_grand_automata.ui.planner
 
 data class CarrySupport(val name:String,val cost:Int,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList())
-data class CarryCharge(val label:String,val percent:Int){
+data class CarryCharge(val label:String,val percent:Int,val actor:String?=null,val slot:Int?=null,val target:String?=null){
     init{require(label.isNotBlank()&&percent in 0..300)}
 }
 data class CarryTurn(val wave:Int,val charges:List<CarryCharge>,val np:Int)
@@ -53,14 +53,14 @@ object IntegratedCarrySearch{
     private fun charges(s:CarrySupport,carry:String):List<CarryCharge> = s.charge.effects.groupBy{it.skill}.mapNotNull{(slot,effects)->
         val applicable=effects.filter{it.target in setOf("ptOne","ptAll")||(it.target=="self"&&s.name==carry)}
         val value=applicable.sumOf{it.percent}
-        if(value==0)null else CarryCharge(s.name+" S"+slot+(if(effects.any{it.target=="ptOne"})" → "+carry else ""),value)
+        if(value==0)null else CarryCharge(s.name+" S"+slot+(if(effects.any{it.target=="ptOne"})" → "+carry else ""),value,s.name,slot,if(effects.any{it.target=="ptOne"})carry else null)
     }
     private data class Attempt(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val damage:List<List<Int>>,val skills:List<TimedCarrySkill>,val rank:Double)
     private fun timed(s:CarrySupport,carry:String):List<TimedCarrySkill> = (1..3).mapNotNull{n->
         val effects=s.charge.effects.filter{it.skill==n};val buffs=s.buffs.filter{it.slot==n}
         fun applies(target:String)=target in setOf("ptOne","ptAll")||(target=="self"&&s.name==carry)
         val value=effects.filter{applies(it.target)}.sumOf{it.percent};val b=buffs.filter{applies(it.target)}
-        if(value==0&&b.isEmpty())null else TimedCarrySkill(s.name+" S"+n+(if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})" → "+carry else ""),value,b)
+        if(value==0&&b.isEmpty())null else TimedCarrySkill(s.name+" S"+n+(if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})" → "+carry else ""),value,b,s.name,n,if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})carry else null)
     }
     fun find(refs:List<IntegratedAutoPlan.Reference>,ces:List<OwnedCe>,q:QuestWaves,enemies:List<AtlasImport.EnemyReference>,
              supports:List<CarrySupport>,members:List<BondMember>,equipment:List<BondEquipment>,cap:Int,event:String,bondFirst:Boolean):Result{
@@ -122,8 +122,11 @@ object IntegratedCarrySearch{
                         rear.members.mapIndexed{i,m->SlotMember(m.name,e.getOrNull(i+2)?.name.orEmpty())}+SlotMember("フレンド（後衛）","要確認",true)
                     val steps=sequence.turns.flatMapIndexed{i,turn->turn.charges.map{"T"+(i+1)+" W"+turn.wave+" "+it.label+(if(it.percent>0)"（NP+"+it.percent+"%）" else "")}+
                         ("T"+(i+1)+" W"+turn.wave+" "+a.name+" 宝具（計算NP "+turn.np+"%）")}
+                    val command=runCatching{PlannedCommand.encode(sequence.turns.map{turn->
+                        PlannedTurn(turn.wave,turn.charges.map{charge->PlannedSkill(lineup.take(3).indexOfFirst{it.name==charge.actor},requireNotNull(charge.slot),charge.target?.let{target->lineup.take(3).indexOfFirst{it.name==target}})},0)
+                    })}.getOrDefault("")
                     val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(2).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
-                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力バフの持続を試算。回収0%、CT再使用・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。")
+                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力バフの持続を試算。回収0%、CT再使用・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
                     out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
                     out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
                     if(out.size>5)out.removeAt(out.lastIndex)

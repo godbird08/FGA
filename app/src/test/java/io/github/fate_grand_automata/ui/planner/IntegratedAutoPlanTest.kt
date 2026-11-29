@@ -40,6 +40,7 @@ class IntegratedAutoPlanTest{
         assertTrue(r.candidates.isNotEmpty())
         val plan=r.candidates.first().plan
         assertEquals(6,plan.members.size);assertEquals(6,plan.steps.size)
+        assertTrue(PlannedCommand.isValid(plan.command))
         assertEquals(plan,SlotPlanCodec.decode(SlotPlanCodec.encode(plan)))
         assertEquals(2.0,IntegratedAutoPlan.affinity("saber","lancer"))
         assertEquals(0.5,IntegratedAutoPlan.affinity("saber","archer"))

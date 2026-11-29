@@ -169,16 +169,20 @@ object IntegratedAutoPlan {
             val members=o.attackers.mapIndexed{i,a->SlotMember(a.name,o.ces[i].name)}+
                 rear.members.mapIndexed{i,a->SlotMember(a.name,rear.equipment.getOrNull(i)?.name.orEmpty())}+SlotMember("フレンド（後衛）","要確認",true)
             val steps=mutableListOf<String>()
+            val plannedSkills=mutableListOf<PlannedSkill>()
             o.attackers.forEachIndexed{i,a->
                 val r=selected.first{it.attacker.name==a.name}
                 r.charge.effects.filter{it.percent>0}.groupBy{it.skill}.forEach{(s,ef)->
-                    val target=if(ef.any{it.target=="ptOne"})o.np.targets[i]?.let{o.attackers[it].name}else null
+                    val targetIndex=if(ef.any{it.target=="ptOne"})o.np.targets[i]else null
+                    val target=targetIndex?.let{o.attackers[it].name}
+                    plannedSkills+=PlannedSkill(i,s,targetIndex)
                     steps+="W1 "+a.name+" スキル"+s+(target?.let{" → "+it}?:"")+"（NP "+ef.joinToString{it.target+"+"+it.percent+"%"}+"）"
                 }
             }
             o.attackers.forEachIndexed{i,a->steps+="W"+(i+1)+" "+a.name+" 宝具（計算NP "+o.np.totals[i]+"%）"}
             Candidate(SlotPlan(quest.name,members,3,front+rear.cost,event,rear.eventDrop+o.ces.sumOf{drops[it.name]?:0},rear.bonus,emptyList(),System.currentTimeMillis(),
-                steps,"通常全体宝具・即時NPのみの基本火力試算。バフ・ギミック・実戦未確認。"),o.minMargin)
+                steps,"通常全体宝具・即時NPのみの基本火力試算。バフ・ギミック・実戦未確認。",
+                PlannedCommand.encode((1..3).map{w->PlannedTurn(w,if(w==1)plannedSkills else emptyList(),w-1)})),o.minMargin)
         }.sortedWith(compareByDescending<Candidate>{it.plan.drop}.thenByDescending{it.plan.rearBond}.thenByDescending{it.margin?:Long.MIN_VALUE})
         val combined=(result+carry.candidates).sortedWith(compareBy<Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{if(bondFirst)it.bonus.toLong() else it.margin?:Long.MIN_VALUE}.thenBy{it.plan.steps.size})
         return Result(combined.take(5),search.examined+carry.examined,search.truncated||carry.limited||selected.size<references.size||equip.size<allCe.size,notes+listOf("計算対象 "+selected.size+"騎 / "+equip.size+"礼装（コスト確認 "+allMembers.size+"騎）"))

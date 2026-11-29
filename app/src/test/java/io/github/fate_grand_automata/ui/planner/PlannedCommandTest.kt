@@ -1,0 +1,24 @@
+package io.github.fate_grand_automata.ui.planner
+
+import io.github.fate_grand_automata.scripts.models.AutoSkillCommand
+import io.github.fate_grand_automata.scripts.models.AutoSkillAction
+import io.github.fate_grand_automata.scripts.models.ServantTarget
+import kotlin.test.*
+
+class PlannedCommandTest {
+    @Test fun encodesPositionsTargetsAndTurns(){
+        val turns=listOf(PlannedTurn(1,listOf(PlannedSkill(1,2,0)),0),
+            PlannedTurn(1,listOf(PlannedSkill(0,3)),0),PlannedTurn(2,emptyList(),1),PlannedTurn(3,emptyList(),2))
+        val cmd=PlannedCommand.encode(turns)
+        assertEquals("e14,c4,#,5,#,6",cmd)
+        val parsed=AutoSkillCommand.parse(cmd)
+        assertEquals(listOf(2,1,1),parsed.stages.map{it.size})
+        val action=parsed.stages[0][0][0] as AutoSkillAction.ServantSkill
+        assertEquals(listOf(ServantTarget.A),action.targets)
+        assertTrue(PlannedCommand.isValid(cmd))
+    }
+    @Test fun rejectsInvalidOrRepeatedActions(){
+        for(cmd in listOf("","a4,#,a5,#,6","o14,#,5,#,6","4,#,5","4,#,5,#,j6","45,#,5,#,6"))
+            assertFalse(PlannedCommand.isValid(cmd),cmd)
+    }
+}

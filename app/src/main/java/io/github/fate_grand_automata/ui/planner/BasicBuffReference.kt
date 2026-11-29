@@ -40,7 +40,7 @@ object BasicBuffReference{
         return out
     }
 }
-data class TimedCarrySkill(val label:String,val charge:Int,val buffs:List<BasicBuff>){
+data class TimedCarrySkill(val label:String,val charge:Int,val buffs:List<BasicBuff>,val actor:String?=null,val slot:Int?=null,val target:String?=null){
     init{require(label.isNotBlank()&&charge in 0..300&&(charge>0||buffs.isNotEmpty()))}
 }
 data class TimedCarryResult(val sequence:CarrySequence?,val limited:Boolean)
@@ -79,7 +79,7 @@ object TimedCarryPlanner{
                         val margin=if(clear)minOf(n.margin,n.hp.indices.filter{n.hp[it]>0}.minOf{damage[it].toLong()-n.hp[it]})else n.margin
                         val step=CarryTurn(n.wave+1,chosen.map{i->
                             val s=skills[i]
-                            CarryCharge(s.label+(if(s.buffs.isEmpty())"" else " / "+s.buffs.joinToString{(if(it.type=="upAtk")"攻撃" else "宝具威力")+"+"+it.percent+"% "+it.turns+"T"}),s.charge)
+                            CarryCharge(s.label+(if(s.buffs.isEmpty())"" else " / "+s.buffs.joinToString{(if(it.type=="upAtk")"攻撃" else "宝具威力")+"+"+it.percent+"% "+it.turns+"T"}),s.charge,s.actor,s.slot,s.target)
                         },np)
                         val candidate=Node(wave,if(wave==3)emptyList()else if(clear)q.hp[wave]else hp,usedAt,n.steps+step,margin)
                         if(wave==3)wins+=candidate else {

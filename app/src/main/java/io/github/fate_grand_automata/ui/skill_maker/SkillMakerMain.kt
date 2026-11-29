@@ -3,6 +3,8 @@ package io.github.fate_grand_automata.ui.skill_maker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,8 +65,34 @@ fun SkillMakerMain(
     val profileStore = remember(context) { VisualProfileStore(context) }
     var profiles by remember(vm.battleConfig.id) { mutableStateOf(profileStore.read(vm.battleConfig.id)) }
     var showProfiles by remember { mutableStateOf(false) }
-    var proposal by remember { mutableStateOf<List<String>?>(null) }
-    proposal?.let { steps -> androidx.compose.material3.AlertDialog(onDismissRequest={proposal=null},title={Text("保存済み戦闘手順案")},text={Column(Modifier.padding(4.dp)){steps.forEach{Text(it)}}},confirmButton={androidx.compose.material3.TextButton(onClick={proposal=null}){Text("閉じる")}}) }
+    var proposal by remember { mutableStateOf<io.github.fate_grand_automata.ui.planner.SlotPlan?>(null) }
+    var proposalMissing by remember { mutableStateOf(false) }
+    val slotStore = remember(context) { io.github.fate_grand_automata.ui.planner.SlotPlanStore(context) }
+    if(proposalMissing) androidx.compose.material3.AlertDialog(onDismissRequest={proposalMissing=false},title={Text("保存済み手順案なし")},confirmButton={androidx.compose.material3.TextButton(onClick={proposalMissing=false}){Text("閉じる")}})
+    proposal?.let { plan ->
+        val slot=vm.battleConfig.party+1
+        var confirmed by remember(plan){mutableStateOf(false)}
+        val reviewed=slot in 1..15 && slotStore.reviewed(slot)>0
+        val compatible=io.github.fate_grand_automata.ui.planner.PlannedCommand.isValid(plan.command)
+        androidx.compose.material3.AlertDialog(onDismissRequest={proposal=null},title={Text("PARTY "+slot+" 戦闘手順案")},text={
+            Column(Modifier.padding(4.dp).then(Modifier.verticalScroll(rememberScrollState()))){
+                Text("ゲーム内配置と礼装・強化状態の一致を確認してください。試算は実戦保証ではありません。")
+                plan.members.forEachIndexed{i,m->Text((i+1).toString()+" "+m.name+" / "+m.ce)}
+                plan.steps.forEach{Text(it)}
+                if(!reviewed)Text("先にPARTY編成計画で全枠を照合してください。")
+                if(!compatible)Text("この計画には対応する編集用コマンドがありません。再計算が必要です。")
+                if(reviewed&&compatible){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        androidx.compose.material3.Checkbox(checked=confirmed,onCheckedChange={confirmed=it})
+                        Text("現在の編集内容を下書きで置換する")
+                    }
+                }
+            }
+        },confirmButton={androidx.compose.material3.TextButton(enabled=reviewed&&compatible&&confirmed,onClick={
+            if(slotStore.read(slot)==plan && slotStore.reviewed(slot)>0){vm.loadPlannedCommand(plan.command)}
+            proposal=null
+        }){Text("編集画面へ反映")}},dismissButton={androidx.compose.material3.TextButton(onClick={proposal=null}){Text("閉じる")}})
+    }
     val current by vm.currentIndex
     val swapped = vm.skillCommand.take(current + 1).any { it is SkillMakerEntry.Action && it.action is AutoSkillAction.OrderChange }
     if (showProfiles) VisualProfileDialog(profiles, vm.battleConfig.party, { next -> profileStore.save(vm.battleConfig.id, next); profiles = next; showProfiles = false }, { showProfiles = false })
@@ -169,7 +197,7 @@ fun SkillMakerMain(
                 }
 
                 androidx.compose.material3.TextButton(onClick = { showProfiles = true }) { Text("サーヴァント・スキル表示設定") }
-                if(vm.battleConfig.party in 0..14) androidx.compose.material3.TextButton(onClick={proposal=runCatching{io.github.fate_grand_automata.ui.planner.SlotPlanStore(context).read(vm.battleConfig.party+1)?.steps.orEmpty()}.getOrDefault(emptyList()).ifEmpty{listOf("保存済み手順案なし")}}){Text("PARTY手順案を確認")}
+                if(vm.battleConfig.party in 0..14) androidx.compose.material3.TextButton(onClick={proposal=runCatching{slotStore.read(vm.battleConfig.party+1)}.getOrNull();proposalMissing=proposal==null}){Text("PARTY手順案を確認・取込")}
                 if (swapped) Text("交代後：初期編成の表示を解除（位置で指定）")
                 Skills(
                     profiles = if(swapped) emptyList() else profiles,
