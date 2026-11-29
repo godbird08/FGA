@@ -77,3 +77,10 @@ Galaxy S25: 既存設定を保持した更新インストール、FGOとFGAの�
 - fd5dc332f319f960f47a3352cb410f549b50a10e: 完全停止を追加。preview 46258111060 実行中（確認時）。実機未確認。
 - 本コミット: JP公開 NiceClassAttackRate.json / NiceClassRelation.json をCIで取得、整合性検査し同梱。クラス補正と敵相性を参照し、未知値は拒否。旧カタログ互換。合成の追加クラステストと実データ検査、NP除外とバフ構造の内訳を追加。新コードCI未確認。
 - 次は planner-build の結果・実データ対応数・NP omissions・Timed buff schemas を確認。失敗時は最初のエラーを修正。AtlasChargeReference.kt / BasicBuffReference.kt の実データ対応、CE効果・NP回収、強化状態・連携・実機確認を継続。既存テスト無効化なし。
+
+## 検証結果・再開地点（最新版）
+- 最新コードHEAD: 2afebe6db17c4ab2c180579293b15e76188e3c91。preview 46258553226 / live API 46258553211 は確認時点で実行中、成功未確定。
+- 最新成功コード: fd5dc332f319f960f47a3352cb410f549b50a10e。preview 46258111060 completed/success、compile/test・公開データ診断・APK出力・アップロードすべて成功。artifact 15309396459 (125433342 bytes、未失効)。https://github.com/godbird08/FGA/actions/runs/46258111060/artifacts/15309396459 。テスト報告 15309396460。完全停止の実機動作・PayPayは未確認。
+- 文書のみの更新でコードは同じ。新規ビルドを起動しないため [skip ci]、コードの自動テストは無効化していない。
+- 次回最優先: 46258553226 / 46258553211 の実結果確認。クラス相性取得のエラーならURL/形式を照合、失敗ログから修正→再ビルド。成功なら Extra class accepted、NP omissions、Timed buff schemas の出力を解析し、既知の無条件効果だけを AtlasChargeReference.kt / BasicBuffReference.kt に追加。次にNP回収・礼装効果・フレンド/魔術礼装・画像照合・手順編集連携を統合。所持画像の実機認識精度、完全停止の実機安全性は別途検証が必要。
+- 実行環境のネットワーク制約でローカルGit checkout/Gradle検証はできず、GitHub Actionsで検証。実機・ゲーム内操作、PayPay起動は未実施。自動編成の完成としない。master変更なし、ゲーム内部データ・検知回避・決済アプリへの操作は追加していない。
