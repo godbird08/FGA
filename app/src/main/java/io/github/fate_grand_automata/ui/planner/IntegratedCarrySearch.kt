@@ -55,7 +55,7 @@ object IntegratedCarrySearch{
         val value=applicable.sumOf{it.percent}
         if(value==0)null else CarryCharge(s.name+" S"+slot+(if(effects.any{it.target=="ptOne"})" → "+carry else ""),value,s.name,slot,if(effects.any{it.target=="ptOne"})carry else null)
     }
-    private data class Attempt(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val damage:List<List<Int>>,val skills:List<TimedCarrySkill>,val rank:Double)
+    private data class Attempt(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val damage:List<List<Int>>,val skills:List<TimedCarrySkill>,val rank:Double,val card:NpCard)
     private fun timed(s:CarrySupport,carry:String):List<TimedCarrySkill> = (1..3).mapNotNull{n->
         val effects=s.charge.effects.filter{it.skill==n};val buffs=s.buffs.filter{it.slot==n}
         fun applies(target:String)=target in setOf("ptOne","ptAll")||(target=="self"&&s.name==carry)||(target=="ptOther"&&s.name!=carry)
@@ -94,7 +94,7 @@ object IntegratedCarrySearch{
                         val sk=timed(own,a.name)+timed(x,a.name)+timed(y,a.name)
                         if(sk.any{it.buffs.isNotEmpty()}&&sk.sumOf{it.charge}+c.initial+(a.append?:0)>=300){
                             val rank=damage.indices.minOf{w->damage[w].zip(q.hp[w]).minOf{(d,h)->d.toDouble()/h}}*(1+sk.flatMap{it.buffs}.sumOf{it.percent}/100)
-                            attempts+=Attempt(a,c,x,y,front,damage,sk,rank)
+                            attempts+=Attempt(a,c,x,y,front,damage,sk,rank,r.card)
                         }
                     }
                 }
@@ -105,7 +105,7 @@ object IntegratedCarrySearch{
         val tryBuff=(first+rankedAttempts.filter{it !in first}).take(24)
         if(tryBuff.size<attempts.size)limited=true
         for(a in tryBuff){
-            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills,baseAtkBuff=a.ce.publicEffects?.attack?:0.0,baseNpBuff=a.ce.publicEffects?.npDamage?:0.0)
+            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills,baseAtkBuff=a.ce.publicEffects?.attack?:0.0,baseNpBuff=a.ce.publicEffects?.npDamage?:0.0,card=a.card,baseCardBuff=a.ce.publicEffects?.card(a.card)?:0.0)
             limited=limited||r.limited
             r.sequence?.let{fronts+=Front(a.a,a.ce,a.x,a.y,a.cost,it,true)}
         }
@@ -126,7 +126,7 @@ object IntegratedCarrySearch{
                         PlannedTurn(turn.wave,turn.charges.map{charge->PlannedSkill(lineup.take(3).indexOfFirst{it.name==charge.actor},requireNotNull(charge.slot),charge.target?.let{target->lineup.take(3).indexOfFirst{it.name==target}})},0)
                     })}.getOrDefault("")
                     val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(2).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
-                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力バフの持続を試算。回収0%、CT再使用・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
+                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。回収0%、CT再使用・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
                     out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
                     out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
                     if(out.size>5)out.removeAt(out.lastIndex)

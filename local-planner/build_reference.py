@@ -5,7 +5,7 @@ def func(f):
     return {k:f[k] for k in ("funcType","funcTargetType","funcTargetTeam","svals","functvals","funcquestTvals","funcGroup","buffs") if k in f}
 
 def skill(s):
-    return {**{k:s[k] for k in ("id","num","name","card","icon","detail") if k in s},
+    return {**{k:s[k] for k in ("id","num","name","card","icon","detail","npGain","npDistribution","coolDown") if k in s},
             "functions":[func(f) for f in s.get("functions",[])]}
 
 def ce_skill(s):

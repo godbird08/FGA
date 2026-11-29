@@ -5,8 +5,9 @@ import org.json.JSONObject
 /** Public passive CE effects; the chosen copy's owned Lv/limit break still comes from inventory.
  * Only unconditional, permanent, self-targeted NP start / attack / NP damage are modeled.
  * Event bonuses, card buffs, HP drain, overcharge and triggered effects are explicitly omitted. */
-data class CeEffects(val initialNp:Int=0,val attack:Double=0.0,val npDamage:Double=0.0,val notes:List<String> = emptyList()){
-    init{require(initialNp in 0..100 && attack in 0.0..400.0 && npDamage in 0.0..500.0)}
+data class CeEffects(val initialNp:Int=0,val attack:Double=0.0,val npDamage:Double=0.0,val notes:List<String> = emptyList(),val arts:Double=0.0,val buster:Double=0.0,val quick:Double=0.0,val npGain:Double=0.0){
+    init{require(initialNp in 0..100 && attack in 0.0..400.0 && npDamage in 0.0..500.0&&listOf(arts,buster,quick,npGain).all{it in 0.0..400.0})}
+    fun card(card:NpCard)=when(card){NpCard.ARTS->arts;NpCard.BUSTER->buster;NpCard.QUICK->quick}
 }
 object CeReference {
     private fun empty(x:JSONObject,k:String)=!x.has(k)||x.isNull(k)||x.optJSONArray(k)?.length()==0||x.optJSONObject(k)?.length()==0
@@ -35,7 +36,7 @@ object CeReference {
                     }else true
                 }
             }
-            var initial=0;var atk=0.0;var power=0.0
+            var initial=0;val effects=mutableMapOf<String,Double>()
             for((_,versions) in permanent.groupBy{it.optInt("num",-1)}){
                 val candidates=versions.filter{eligible(it,limit)}
                 val max=candidates.maxOfOrNull{it.optInt("priority",-1)}
@@ -61,26 +62,17 @@ object CeReference {
                     val buffs=f.optJSONArray("buffs")
                     val b=buffs?.let{if(it.length()==1)it.optJSONObject(0)else null}
                     if(b==null){notes+="礼装バフ未確認";continue}
-                    val kind=b.optString("type")
-                    val script=b.optJSONObject("script")
-                    if(kind !in setOf("upAtk","upNpdamage")||b.optInt("buffGroup",0)!=0||
-                        !listOf("tvals","ckSelfIndv","ckOpIndv").all{empty(b,it)}||
-                        (!empty(b,"script")&&(script==null||script.keys().asSequence().toSet()!=setOf("ProgressSelfTurn")||script.optInt("ProgressSelfTurn")!=1))){
-                        notes+="未対応礼装バフ: "+kind;continue
-                    }
-                    val tags=b.optJSONArray("vals")
-                    if(!empty(b,"vals")&&(tags==null||(0 until tags.length()).any{j->
-                        val tag=tags.optJSONObject(j)
-                        tag==null||tag.optLong("id")<=0||tag.optString("name") !in setOf("buffPositiveEffect","buffIncreaseDamage","buffAtkUp","buffNpDamageUp")
-                    })){notes+="条件付き礼装バフ: "+kind;continue}
-                    if(kind=="upAtk")atk+=value/10.0 else power+=value/10.0
+                    val kind=PublicBuffReference.kind(b)
+                    if(kind==null){notes+="未対応礼装バフ: "+b.optString("type");continue}
+                    effects[kind]=(effects[kind]?:0.0)+value/10.0
                 }
             }
-            return CeEffects(initial.coerceAtMost(100),atk.coerceAtMost(400.0),power.coerceAtMost(500.0),notes.distinct())
+            fun effect(k:String,cap:Double=400.0)=(effects[k]?:0.0).coerceAtMost(cap)
+            return CeEffects(initial.coerceAtMost(100),effect("upAtk"),effect("upNpdamage",500.0),notes.distinct(),effect("cardArts"),effect("cardBuster"),effect("cardQuick"),effect("upDropnp"))
         }
         if(lb!=null)return resolve(lb)
         val a=resolve(0);val b=resolve(4)
         return CeEffects(minOf(a.initialNp,b.initialNp),minOf(a.attack,b.attack),minOf(a.npDamage,b.npDamage),
-            (a.notes+b.notes+"凸状態未確定: 未凸/凸の低い値").distinct())
+            (a.notes+b.notes+"凸状態未確定: 未凸/凸の低い値").distinct(),minOf(a.arts,b.arts),minOf(a.buster,b.buster),minOf(a.quick,b.quick),minOf(a.npGain,b.npGain))
     }
 }

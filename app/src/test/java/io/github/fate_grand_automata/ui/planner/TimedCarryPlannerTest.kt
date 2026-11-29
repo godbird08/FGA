@@ -11,8 +11,14 @@ class TimedCarryPlannerTest{
         val short=buff.copy(buffs=listOf(BasicBuff(3,"self","upAtk",100.0,1)))
         assertNull(TimedCarryPlanner.search(q,d,100,charge+short).sequence)
     }
+    @Test fun cardBuffMatchesOnlyItsColor(){
+        val d=List(3){listOf(80)}
+        val skills=listOf(TimedCarrySkill("S1",100,emptyList()),TimedCarrySkill("S2",100,emptyList()),TimedCarrySkill("S3",0,listOf(BasicBuff(3,"self","cardArts",30.0,3))))
+        assertNotNull(TimedCarryPlanner.search(q,d,100,skills,card=NpCard.ARTS).sequence)
+        assertNull(TimedCarryPlanner.search(q,d,100,skills,card=NpCard.QUICK).sequence)
+    }
     @Test fun parserRejectsConditional(){
-        val raw="""{"skills":[{"id":1,"num":1,"functions":[{"funcType":"addState","funcTargetTeam":"playerAndEnemy","funcTargetType":"self","buffs":[{"type":"upAtk","tvals":[],"vals":[{"id":3004,"name":"buffPositiveEffect"},{"id":3027,"name":"buffAtkUp"}]}],"svals":[{"Rate":1000,"Value":300,"Turn":3,"Count":-1}]}]}]}"""
+        val raw="""{"skills":[{"id":1,"num":1,"functions":[{"funcType":"addStateShort","funcTargetTeam":"playerAndEnemy","funcTargetType":"self","buffs":[{"type":"upAtk","tvals":[],"vals":[{"id":3004,"name":"buffPositiveEffect"},{"id":3027,"name":"buffAtkUp"}]}],"svals":[{"Rate":1000,"Value":300,"Turn":3,"Count":-1}]}]}]}"""
         val a=OwnedAttacker("A",1,1,"1/1/1",0,0,0,List(3){null})
         assertEquals(30.0,BasicBuffReference.inspect(a,org.json.JSONObject(raw)).single().percent)
 

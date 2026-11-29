@@ -24,6 +24,8 @@ class PublicPlanningReferenceTest {
         val buffSchemas=mutableMapOf<String,Int>()
         var known=0
         var buffCount=0
+        var cardCount=0
+        var gainCount=0
         val reasons=mutableMapOf<String,Int>()
         c.servants.forEach{x->
             val skills=x.optJSONArray("skills")?:return@forEach
@@ -40,7 +42,10 @@ class PublicPlanningReferenceTest {
                 val reason=e.message?:e.javaClass.simpleName
                 reasons[reason]=(reasons[reason]?:0)+1
             }
-            buffCount+=BasicBuffReference.inspect(a,x).size
+            val buffs=BasicBuffReference.inspect(a,x)
+            buffCount+=buffs.size
+            cardCount+=buffs.count{it.type.startsWith("card")}
+            gainCount+=buffs.count{it.type=="upDropnp"}
             runCatching{AtlasChargeReference.inspect(x.toString(),listOf(1,1,1),ids.filterNotNull())}.getOrNull()?.omitted?.forEach{o->
                 val key=o.substringAfter(": ")
                 omissions[key]=(omissions[key]?:0)+1
@@ -62,5 +67,7 @@ class PublicPlanningReferenceTest {
         println("Timed buff schemas: "+buffSchemas.entries.sortedByDescending{it.value}.take(12))
         assertTrue(usable>38,"NP compatibility regression: $usable, $reasons")
         assertTrue(buffCount>0,"No timed buffs recognized from public catalog")
+        println("Card buffs: $cardCount, NP gain buffs: $gainCount")
+        assertTrue(cardCount>0&&gainCount>0,"Public card/NP gain schema regression")
     }
 }

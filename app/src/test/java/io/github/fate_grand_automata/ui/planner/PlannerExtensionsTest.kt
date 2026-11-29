@@ -45,7 +45,13 @@ class PlannerExtensionsTest {
         val known=runCatching{QuestLookup.latestWithEnemies()}.getOrDefault(emptyList()).map{it.id to it.phase}.toSet()
         val eligible=(current.filter{(it.id to it.phase) in known}+current).distinctBy{it.id to it.phase}.take(12)
         val failures=mutableListOf<String>()
-        val phase=eligible.firstNotNullOfOrNull{h->runCatching{QuestLookup.phase(h)}.onFailure{failures+="ID "+h.id+"/"+h.phase+": "+it.message}.getOrNull()}
+        val phase=eligible.firstNotNullOfOrNull{h->runCatching{
+            val raw=QuestLookup.phaseRaw(h)
+            val first=org.json.JSONObject(raw).getJSONArray("stages").getJSONObject(0).getJSONArray("enemies").getJSONObject(0)
+            println("Public enemy keys: "+first.keys().asSequence().toList().sorted())
+            println("Public enemy NP fields: "+listOf("tdRate","serverMod","enemyScript","enemyInfo","svt").joinToString(" | "){k->k+":"+first.opt(k).toString().take(1200)})
+            QuestLookup.parsePhase(raw,h)
+        }.onFailure{failures+="ID "+h.id+"/"+h.phase+": "+it.message}.getOrNull()}
         println("Phase attempts: "+failures.joinToString("; "))
         assertTrue(phase!=null,"No readable 3-Wave quest: "+failures.joinToString("; "))
         assertTrue(phase!!.enemies.isNotEmpty())

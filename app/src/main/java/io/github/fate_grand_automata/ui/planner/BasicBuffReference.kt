@@ -2,7 +2,7 @@ package io.github.fate_grand_automata.ui.planner
 import org.json.JSONObject
 
 data class BasicBuff(val slot:Int,val target:String,val type:String,val percent:Double,val turns:Int){
-    init{require(slot in 1..3&&target in setOf("self","ptAll","ptOne","ptOther")&&type in setOf("upAtk","upNpdamage")&&percent in 0.0..100.0&&turns in 1..6)}
+    init{require(slot in 1..3&&target in setOf("self","ptAll","ptOne","ptOther")&&type in PublicBuffReference.kinds&&percent in 0.0..100.0&&turns in 1..6)}
 }
 /** Only simple positive timed effects. Conditional/card/trait-specific effects are not inferred. */
 object BasicBuffReference{
@@ -22,18 +22,12 @@ object BasicBuffReference{
             if(functions.any{it.optString("funcType").contains("Np",true)&&it.optString("funcType")!="gainNp"&&!PlannerSkillSafety.isEnemyCharge(it)})continue
             val before=out.size
             for(f in functions){
-                if(f.optString("funcType")!="addState"||f.optString("funcTargetTeam") !in setOf("player","playerAndEnemy"))continue
+                if(f.optString("funcType") !in setOf("addState","addStateShort")||f.optString("funcTargetTeam") !in setOf("player","playerAndEnemy"))continue
                 val target=f.optString("funcTargetType");if(target !in setOf("self","ptAll","ptOne","ptOther"))continue
                 if(!listOf("functvals","funcquestTvals","funcGroup").all{empty(f,it)})continue
                 val buffs=f.optJSONArray("buffs")?:continue
                 if(buffs.length()!=1)continue
-                val b=buffs.getJSONObject(0);val type=b.optString("type")
-                if(type !in setOf("upAtk","upNpdamage"))continue
-                if(!listOf("tvals","ckSelfIndv","ckOpIndv").all{empty(b,it)})continue
-                val script=b.optJSONObject("script")
-                if(!empty(b,"script")&&(script==null||script.keys().asSequence().toSet()!=setOf("ProgressSelfTurn")||script.optInt("ProgressSelfTurn",-1)!=1))continue
-                val tags=b.optJSONArray("vals")
-                if(!empty(b,"vals")&&(tags==null||(0 until tags.length()).any{i->val tag=tags.optJSONObject(i);tag==null||tag.optLong("id")<=0||tag.optString("name") !in setOf("buffPositiveEffect","buffIncreaseDamage","buffAtkUp","buffNpDamageUp")}))continue
+                val type=PublicBuffReference.kind(buffs.getJSONObject(0))?:continue
                 val v=f.optJSONArray("svals")?.optJSONObject(levels[n-1]-1)?:continue
                 if(v.keys().asSequence().any{it !in setOf("Rate","Value","Turn","Count")})continue
                 val raw=v.optInt("Value",-1);val turns=v.optInt("Turn",-1)
@@ -56,7 +50,7 @@ data class TimedCarryResult(val sequence:CarrySequence?,val limited:Boolean)
 object TimedCarryPlanner{
     private data class Node(val wave:Int,val hp:List<Int>,val usedAt:List<Int>,val steps:List<CarryTurn>,val margin:Long)
     private data class Key(val wave:Int,val hp:List<Int>,val usedAt:List<Int>)
-    fun search(q:QuestWaves,base:List<List<Int>>,initial:Int,skills:List<TimedCarrySkill>,budget:Int=8192,baseAtkBuff:Double=0.0,baseNpBuff:Double=0.0):TimedCarryResult{
+    fun search(q:QuestWaves,base:List<List<Int>>,initial:Int,skills:List<TimedCarrySkill>,budget:Int=8192,baseAtkBuff:Double=0.0,baseNpBuff:Double=0.0,card:NpCard?=null,baseCardBuff:Double=0.0):TimedCarryResult{
         require(skills.size<=9&&initial in 0..300&&budget in 1..8192)
         require(base.size==3&&base.indices.all{base[it].size==q.hp[it].size&&base[it].all{d->d>=0}})
         val total=skills.sumOf{it.charge}+initial
@@ -82,14 +76,16 @@ object TimedCarryPlanner{
                         val power=active.filter{it.type=="upNpdamage"}.sumOf{it.percent}
                         val atkFactor=(1+(baseAtkBuff+atk).coerceAtMost(400.0)/100)/(1+baseAtkBuff/100)
                         val npFactor=(1+(baseNpBuff+power).coerceAtMost(500.0)/100)/(1+baseNpBuff/100)
-                        val damage=base[n.wave].map{(it*atkFactor*npFactor).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()}
+                        val cardPower=active.filter{card!=null&&it.type==PublicBuffReference.cardKind(card)}.sumOf{it.percent}
+                        val cardFactor=(1+(baseCardBuff+cardPower).coerceAtMost(400.0)/100)/(1+baseCardBuff/100)
+                        val damage=base[n.wave].map{(it*atkFactor*npFactor*cardFactor).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()}
                         val hp=n.hp.mapIndexed{i,h->(h-damage[i]).coerceAtLeast(0)}
                         val clear=hp.all{it==0}
                         val wave=if(clear)n.wave+1 else n.wave
                         val margin=if(clear)minOf(n.margin,n.hp.indices.filter{n.hp[it]>0}.minOf{damage[it].toLong()-n.hp[it]})else n.margin
                         val step=CarryTurn(n.wave+1,chosen.map{i->
                             val s=skills[i]
-                            CarryCharge(s.label+(if(s.buffs.isEmpty())"" else " / "+s.buffs.joinToString{(if(it.type=="upAtk")"攻撃" else "宝具威力")+"+"+it.percent+"% "+it.turns+"T"}),s.charge,s.actor,s.slot,s.target)
+                            CarryCharge(s.label+(if(s.buffs.isEmpty())"" else " / "+s.buffs.joinToString{PublicBuffReference.label(it.type)+"+"+it.percent+"% "+it.turns+"T"}),s.charge,s.actor,s.slot,s.target)
                         },np)
                         val candidate=Node(wave,if(wave==3)emptyList()else if(clear)q.hp[wave]else hp,usedAt,n.steps+step,margin)
                         if(wave==3)wins+=candidate else {

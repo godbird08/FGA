@@ -111,7 +111,7 @@ object IntegratedAutoPlan {
             val enemy=e.clazz?:return null
             val aff=(if(r.classData!=null)r.classData.affinity(r.clazz,enemy) else affinity(r.clazz,enemy))?:return null
             val attr=attribute(r.attribute,e.attribute?:return null)?:return null
-            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,0.0,ce.publicEffects?.attack?:0.0,0.0,ce.publicEffects?.npDamage?:0.0,0.0,0.0,1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,ce.publicEffects?.card(r.card)?:0.0,ce.publicEffects?.attack?:0.0,0.0,ce.publicEffects?.npDamage?:0.0,0.0,0.0,1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
     }
     fun margin(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):Long? =
