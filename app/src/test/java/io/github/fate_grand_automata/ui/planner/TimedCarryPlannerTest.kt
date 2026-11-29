@@ -12,9 +12,9 @@ class TimedCarryPlannerTest{
         assertNull(TimedCarryPlanner.search(q,d,100,charge+short).sequence)
     }
     @Test fun parserRejectsConditional(){
-        val raw="""{"skills":[{"id":1,"num":1,"functions":[{"funcType":"addState","funcTargetTeam":"player","funcTargetType":"self","buffs":[{"type":"upAtk","tvals":[]}],"svals":[{"Rate":1000,"Value":300,"Turn":3,"Count":-1}]}]}]}"""
+        val raw="""{"skills":[{"id":1,"num":1,"functions":[{"funcType":"addState","funcTargetTeam":"playerAndEnemy","funcTargetType":"self","buffs":[{"type":"upAtk","tvals":[],"vals":[{"id":3004,"name":"buffPositiveEffect"},{"id":3027,"name":"buffAtkUp"}]}],"svals":[{"Rate":1000,"Value":300,"Turn":3,"Count":-1}]}]}]}"""
         val a=OwnedAttacker("A",1,1,"1/1/1",0,0,0,List(3){null})
         assertEquals(30.0,BasicBuffReference.inspect(a,org.json.JSONObject(raw)).single().percent)
-        assertTrue(BasicBuffReference.inspect(a,org.json.JSONObject(raw.replace("[]","[1]"))).isEmpty())
+        assertTrue(BasicBuffReference.inspect(a,org.json.JSONObject(raw.replace("\"tvals\":[]","\"tvals\":[1]"))).isEmpty())
     }
 }

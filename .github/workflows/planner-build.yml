@@ -50,6 +50,18 @@ jobs:
           echo "FGA_PUBLIC_REFERENCE=$GITHUB_WORKSPACE/app/src/main/assets/planner_reference.json" >> "$GITHUB_ENV"
       - name: Compile and test Android sources
         run: ./gradlew :scripts:test :app:testCiUnitTest :app:assembleDebug --stacktrace
+      - name: Public reference test diagnostics
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          for p in pathlib.Path("app/build/test-results").rglob("*PublicPlanningReferenceTest*.xml"):
+              root=ET.parse(p).getroot()
+              print(p)
+              for node in root.iter():
+                  if node.tag in ("system-out","failure","error"):
+                      print(node.attrib, node.text)
+          PY
       - name: Collect preview APK and checksums
         run: |
           mkdir -p planner-build

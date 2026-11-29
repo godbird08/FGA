@@ -20,14 +20,16 @@ object BasicBuffReference{
             // Do not model skills with known resource loss, party changes or transformations.
             if(functions.any{it.optString("funcType") in setOf("lossNp","lossHp","lossHpPer","withdraw","replaceMember","transformServant","changeServant","movePosition","instantDeath")})continue
             for(f in functions){
-                if(f.optString("funcType")!="addState"||f.optString("funcTargetTeam")!="player")continue
+                if(f.optString("funcType")!="addState"||f.optString("funcTargetTeam") !in setOf("player","playerAndEnemy"))continue
                 val target=f.optString("funcTargetType");if(target !in setOf("self","ptAll","ptOne"))continue
                 if(!listOf("functvals","funcquestTvals","funcGroup").all{empty(f,it)})continue
                 val buffs=f.optJSONArray("buffs")?:continue
                 if(buffs.length()!=1)continue
                 val b=buffs.getJSONObject(0);val type=b.optString("type")
                 if(type !in setOf("upAtk","upNpdamage"))continue
-                if(!listOf("tvals","ckSelfIndv","ckOpIndv","script","vals").all{empty(b,it)})continue
+                if(!listOf("tvals","ckSelfIndv","ckOpIndv","script").all{empty(b,it)})continue
+                val tags=b.optJSONArray("vals")
+                if(!empty(b,"vals")&&(tags==null||(0 until tags.length()).any{i->val tag=tags.optJSONObject(i);tag==null||tag.optLong("id")<=0||tag.optString("name") !in setOf("buffPositiveEffect","buffIncreaseDamage","buffAtkUp","buffNpDamageUp")}))continue
                 val v=f.optJSONArray("svals")?.optJSONObject(levels[n-1]-1)?:continue
                 if(v.keys().asSequence().any{it !in setOf("Rate","Value","Turn","Count")})continue
                 val raw=v.optInt("Value",-1);val turns=v.optInt("Turn",-1)

@@ -76,7 +76,7 @@ object IntegratedAutoPlan {
         val damaging=fs.filter{it.optString("funcType").startsWith("damageNp")}
         require(damaging.size==1){"通常全体宝具以外"}
         val f=damaging.single()
-        require(f.optString("funcType")=="damageNp"&&f.optString("funcTargetType")=="enemyAll"&&f.optString("funcTargetTeam")=="enemy"){"通常全体宝具以外"}
+        require(f.optString("funcType")=="damageNp"&&f.optString("funcTargetType")=="enemyAll"&&f.optString("funcTargetTeam") in setOf("enemy","playerAndEnemy")){"通常全体宝具以外"}
         val v=f.getJSONArray("svals").getJSONObject(a.np-1)
         require(v.optInt("Rate",-1)==1000&&v.optInt("Value",-1)>0){"倍率不明"}
         require(v.keys().asSequence().toSet().all{it in setOf("Rate","Value","Turn","Count")}){"特殊宝具倍率"}

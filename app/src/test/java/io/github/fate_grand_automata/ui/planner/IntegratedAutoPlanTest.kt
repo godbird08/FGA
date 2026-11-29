@@ -2,7 +2,7 @@ package io.github.fate_grand_automata.ui.planner
 import org.json.JSONObject
 import kotlin.test.*
 class IntegratedAutoPlanTest{
-    private fun sv(name:String,id:Int)=JSONObject("""{"id":$id,"name":"$name","className":"saber","attribute":"man","cost":3,"atkBase":1000,"atkGrowth":[1000],"skills":[{"id":11,"num":1,"functions":[{"funcType":"gainNp","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":10000}]}]},{"id":12,"num":2,"functions":[]},{"id":13,"num":3,"functions":[]}],"noblePhantasms":[{"id":14,"card":"buster","functions":[{"funcType":"damageNp","funcTargetType":"enemyAll","funcTargetTeam":"enemy","svals":[{"Rate":1000,"Value":6000}]}]}]}""")
+    private fun sv(name:String,id:Int)=JSONObject("""{"id":$id,"name":"$name","className":"saber","attribute":"man","cost":3,"atkBase":1000,"atkGrowth":[1000],"skills":[{"id":11,"num":1,"functions":[{"funcType":"gainNp","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":10000}]}]},{"id":12,"num":2,"functions":[]},{"id":13,"num":3,"functions":[]}],"noblePhantasms":[{"id":14,"card":"buster","functions":[{"funcType":"damageNp","funcTargetType":"enemyAll","funcTargetTeam":"playerAndEnemy","svals":[{"Rate":1000,"Value":6000}]}]}]}""")
     @Test fun integratedFromOwnedToSlotAndSteps(){
         val names=listOf("A","B","C","D","E")
         val roster=names.map{OwnedAttacker(it,1,1,"1/1/1",null,0,null,List(3){null})}

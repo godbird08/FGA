@@ -9,6 +9,8 @@ class PublicPlanningReferenceTest {
         assertTrue(c.servants.size>=100);assertTrue(c.equipment.size>=100)
         var usable=0
         var known=0
+        var buffCount=0
+        val reasons=mutableMapOf<String,Int>()
         c.servants.forEach{x->
             val skills=x.optJSONArray("skills")?:return@forEach
             val ids=(1..3).map{n->(0 until skills.length()).map{skills.getJSONObject(it)}.firstOrNull{it.optInt("num")==n}?.optLong("id")}
@@ -17,9 +19,14 @@ class PublicPlanningReferenceTest {
             if(np<=0)return@forEach
             val a=OwnedAttacker(x.getString("name"),1,1,"1/1/1",null,0,null,List(3){null},details=ServantDetails(skillIds=ids,npId=np))
             known++
-            if(runCatching{IntegratedAutoPlan.reference(a,x)}.isSuccess)usable++
+            runCatching{IntegratedAutoPlan.reference(a,x)}.onSuccess{usable++}.onFailure{e->
+                val reason=e.message?:e.javaClass.simpleName
+                reasons[reason]=(reasons[reason]?:0)+1
+            }
+            buffCount+=BasicBuffReference.inspect(a,x).size
         }
         println("Public catalog reference accepted "+usable+" / "+known+" sample configurations")
-        assertTrue(usable>0,"No supported reference from live catalog")
+        println("Recognized timed buff effects: $buffCount; exclusions: $reasons")
+        assertTrue(usable>0,"No supported reference from live catalog: $reasons")
     }
 }
