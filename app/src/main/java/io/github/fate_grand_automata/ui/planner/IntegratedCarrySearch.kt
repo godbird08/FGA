@@ -51,14 +51,14 @@ object IntegratedCarrySearch{
     data class Result(val candidates:List<IntegratedAutoPlan.Candidate>,val examined:Int,val limited:Boolean)
     private data class Front(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val sequence:CarrySequence,val timed:Boolean=false)
     private fun charges(s:CarrySupport,carry:String):List<CarryCharge> = s.charge.effects.groupBy{it.skill}.mapNotNull{(slot,effects)->
-        val applicable=effects.filter{it.target in setOf("ptOne","ptAll")||(it.target=="self"&&s.name==carry)}
+        val applicable=effects.filter{it.target in setOf("ptOne","ptAll")||(it.target=="self"&&s.name==carry)||(it.target=="ptOther"&&s.name!=carry)}
         val value=applicable.sumOf{it.percent}
         if(value==0)null else CarryCharge(s.name+" S"+slot+(if(effects.any{it.target=="ptOne"})" → "+carry else ""),value,s.name,slot,if(effects.any{it.target=="ptOne"})carry else null)
     }
     private data class Attempt(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val damage:List<List<Int>>,val skills:List<TimedCarrySkill>,val rank:Double)
     private fun timed(s:CarrySupport,carry:String):List<TimedCarrySkill> = (1..3).mapNotNull{n->
         val effects=s.charge.effects.filter{it.skill==n};val buffs=s.buffs.filter{it.slot==n}
-        fun applies(target:String)=target in setOf("ptOne","ptAll")||(target=="self"&&s.name==carry)
+        fun applies(target:String)=target in setOf("ptOne","ptAll")||(target=="self"&&s.name==carry)||(target=="ptOther"&&s.name!=carry)
         val value=effects.filter{applies(it.target)}.sumOf{it.percent};val b=buffs.filter{applies(it.target)}
         if(value==0&&b.isEmpty())null else TimedCarrySkill(s.name+" S"+n+(if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})" → "+carry else ""),value,b,s.name,n,if(effects.any{it.target=="ptOne"}||buffs.any{it.target=="ptOne"})carry else null)
     }

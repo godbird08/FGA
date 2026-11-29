@@ -1,11 +1,12 @@
 package io.github.fate_grand_automata.ui.planner
 
 data class OwnedAttacker(val name: String, val level: Int, val np: Int, val skills: String,
-    val self: Int?, val append: Int?, val target: Int?, val lowerDamage: List<Int?>, val party: Int? = null, val details:ServantDetails=ServantDetails()) {
+    val self: Int?, val append: Int?, val target: Int?, val lowerDamage: List<Int?>, val party: Int? = null, val details:ServantDetails=ServantDetails(),val other:Int=0) {
     init {
         require(name.isNotBlank() && level in 1..120 && np in 1..5)
         require(skills.matches(Regex("(?:10|[1-9]|\\?)/(?:10|[1-9]|\\?)/(?:10|[1-9]|\\?)")))
         require(listOf(self, append, target, party).all { it == null || it in 0..100 })
+        require(other in 0..100)
         require(lowerDamage.size == 3 && lowerDamage.all { it == null || it >= 0 })
     }
 }
@@ -31,7 +32,7 @@ object PartySearch {
         val pc=compareBy<PairOption>{it.margin==null}.thenByDescending{it.drop}
             .thenByDescending{it.margin?:Long.MIN_VALUE}.thenByDescending{it.np}
             .thenBy{it.a.name}.thenBy{it.ce.name}
-        val extra=roster.sortedByDescending{(it.party?:0)+(it.target?:0)}.take(3)
+        val extra=roster.sortedByDescending{(it.party?:0)+(it.target?:0)+it.other}.take(3)
         var pruned=false
         val candidates=waves.mapIndexed{w,hp->
             val top=java.util.PriorityQueue<PairOption>(TOP_PAIRS,pc.reversed())
@@ -39,7 +40,7 @@ object PartySearch {
             var count=0
             for(a in roster){
                 val own=(a.self?:0)+(a.append?:0)+(a.party?:0)+(a.target?:0)
-                val optimistic=own+extra.filter{it.name!=a.name}.take(2).sumOf{(it.party?:0)+(it.target?:0)}
+                val optimistic=own+extra.filter{it.name!=a.name}.take(2).sumOf{(it.party?:0)+(it.target?:0)+it.other}
                 var best:PairOption?=null
                 for(c in ce){
                     if(c.initial+optimistic<100)continue
@@ -81,7 +82,7 @@ object PartySearch {
                     val equips=pairs.map{it.ce}
                     if(equips.groupingBy{it.name}.eachCount().any{(name,n)->n>equips.first{it.name==name}.count})continue
                     if(frontCost?.invoke(party,equips)==false)continue
-                    val np=NpCheck.calculate(party.mapIndexed{idx,s->NpInput(s.name,equips[idx].initial,s.self?:0,s.append?:0,s.target?:0,s.party?:0)})
+                    val np=NpCheck.calculate(party.mapIndexed{idx,s->NpInput(s.name,equips[idx].initial,s.self?:0,s.append?:0,s.target?:0,s.party?:0,s.other)})
                     if(!np.feasible)continue
                     val margins=pairs.map{it.margin}
                     val option=PartyOption(party,equips,np,margins.count{it==null},margins.filterNotNull().minOrNull())

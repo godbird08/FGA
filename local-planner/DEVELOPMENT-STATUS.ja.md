@@ -93,3 +93,9 @@ Galaxy S25: 既存設定を保持した更新インストール、FGOとFGAの�
 ## 公開効果の互換性修正（CI未確認）
 - 2afebe6 の preview 46258553226 / live API 46258553211 は成功。38/479騎、追加クラス4騎、時限バフ0件。hastenNpturn 484件、delayNpturn 39件が除外理由。実データの標準的な upAtk/upNpdamage に script.ProgressSelfTurn=1 が含まれることを診断で確認。
 - Atlasの公開スキル https://apps.atlasacademy.io/db/JP/skill/244450 で gainNp と敵専用 hastenNpturn を区別。敵チャージ増減はプレイヤーNP付与には数えない。明示的な ProgressSelfTurn=1 のみ許容し、他の条件は拒否。NP封印・NP減少・配置変化等を伴うスキルを排除する共通ガードを追加。公開データテストの対応数・バフ数を強化。条件付き効果、敵行動は未対応。次にCI結果を確認する。
+
+## 対象別NP付与・礼装診断
+- e9785e205afbae75914f111d24eea5e2c82937b1 の preview 46259053834 は成功。artifact 15309363474、125469561 bytes、未失効。live 46259053882 は後続実行により取消。手順取り込みのビルド・単体テスト成功、Galaxy実機未確認。
+- 90c0450 の preview 46259256412 / live 46259256344 は実行中。
+- 本コミット: ptOther（自身以外の味方）へのNP付与/時限バフを統合探索へ追加、自身には加算しない。複数単体NP付与は同一対象へ配分する保守的モデル。旧形式手入力への変換は対象外のため従来の canTransfer を維持。単体テスト追加。
+- 公開カタログの礼装の凸別効果・宝具回収のデータ形式を追加診断する。次の実装では実際のCE skills の条件と gainNp、カード/宝具威力、npGain/npDistribution の値を確認してから採用する。

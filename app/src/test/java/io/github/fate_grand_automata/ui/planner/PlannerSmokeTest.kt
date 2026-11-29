@@ -23,6 +23,13 @@ class PlannerSmokeTest {
         assertEquals(old+"|20",PlannerText.clearDamage("A|90|1|10/10/10|30|0|0|12|34|56|20"))
         assertFails { PlannerText.roster(old+"|101") }
     }
+    @Test fun partyExceptSelfDoesNotChargeActor(){
+        val r=NpCheck.calculate(listOf(NpInput("A",80,0,0,0,0,20),NpInput("B",80,0,0,0),NpInput("C",80,0,0,0)))
+        assertEquals(listOf(80,100,100),r.totals)
+        assertTrue(!r.feasible)
+        val q=NpCheck.calculate(listOf(NpInput("A",100,0,0,0,0,20),NpInput("B",80,0,0,0),NpInput("C",80,0,0,0)))
+        assertTrue(q.feasible)
+    }
     @Test fun damageRange() {
         val x=DamageInput(10000,600.0,NpCard.BUSTER,1.0,1.5,1.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0,20000)
         val r=NpDamage.calculate(x)

@@ -63,7 +63,7 @@ object IntegratedAutoPlan {
             variants.single().getLong("id")
         }
         val ref=AtlasChargeReference.inspect(x.toString(),levels,ids)
-        require(ref.canTransfer){"条件付き・未対応NP効果"}
+        require(ref.canPlan){"条件付き・未対応NP効果"}
         // Reject charge skills that also change positions or require an unrelated target.
         val chargeSlots=ref.effects.filter{it.percent>0}.map{it.skill}.toSet()
         for(n in chargeSlots){
@@ -102,7 +102,7 @@ object IntegratedAutoPlan {
         require(listOf("functvals","funcquestTvals","funcGroup").none{(f.optJSONArray(it)?.length()?:0)>0}){"条件付き宝具"}
         require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition")}){"退場・交代宝具"}
         val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else if(it==10)20 else 9+it}
-        return Reference(a.copy(self=ref.self,party=ref.party,target=ref.target,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
+        return Reference(a.copy(self=ref.self,party=ref.party,target=ref.planTarget,other=ref.other,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
             atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x),classData)
     }
     fun damage(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):List<Int>?{

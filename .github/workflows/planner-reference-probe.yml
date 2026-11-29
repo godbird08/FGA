@@ -40,3 +40,25 @@ jobs:
           for x in rows[:5]:
               print(x.get('collectionNo'),x.get('name'),x.get('className'),x.get('attribute'),x.get('atkBase'),x.get('atkGrowth',[])[:4],[(s.get('id'),s.get('num')) for s in x.get('skills',[])],[(s.get('id'),s.get('card')) for s in x.get('noblePhantasms',[])])
           PY
+
+      - name: Inspect equipment and refund reference
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --compressed --max-time 90 --retry 1 "https://api.atlasacademy.io/export/JP/nice_equip.json" -o "$RUNNER_TEMP/equipment.json"
+          python3 - "$RUNNER_TEMP/equipment.json" "$RUNNER_TEMP/servants.json" <<'PY'
+          import collections,json,sys
+          eq=json.load(open(sys.argv[1]))
+          names={'カレイドスコープ','虚数魔術','黒の聖杯','龍脈','冬の結晶','魔性菩薩'}
+          for x in eq:
+              if x.get('name') not in names:continue
+              print('CE',x.get('id'),x.get('collectionNo'),x.get('name'), 'growth',x.get('atkBase'),x.get('atkGrowth',[])[:3])
+              for s in x.get('skills',[]):
+                  print('SKILL',{k:v for k,v in s.items() if k not in ('functions','detail','unmodifiedDetail','script')})
+                  for f in s.get('functions',[]):
+                      print('FUNCTION',{k:v for k,v in f.items() if k in ('funcType','funcTargetType','funcTargetTeam','svals','functvals','funcquestTvals','funcGroup','buffs')})
+          svt=json.load(open(sys.argv[2]))
+          for x in svt:
+              if x.get('collectionNo') not in (12,309,2,1,174,250):continue
+              for np in x.get('noblePhantasms',[]):
+                  print('NP SAMPLE',x.get('name'),np.get('id'),{k:np.get(k) for k in ('card','npGain','npDistribution','hits')},'fields',sorted(np.keys()))
+          PY

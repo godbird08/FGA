@@ -44,6 +44,16 @@ class AtlasChargeReferenceTest {
         fs.put(org.json.JSONObject("""{"funcType":"hastenNpturn","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":2}]}"""))
         assertTrue(!AtlasChargeReference.inspect(root.toString(),listOf(2,1,1),listOf(11L,12L,13L)).canTransfer)
     }
+    @Test fun partyExceptSelfIsNotTransferredAsPartyWide(){
+        val root=org.json.JSONObject(fixture)
+        val f=root.getJSONArray("skills").getJSONObject(2).getJSONArray("functions").getJSONObject(0)
+        f.put("funcTargetType","ptOther")
+        val ref=AtlasChargeReference.inspect(root.toString(),listOf(2,1,1),listOf(11L,12L,13L))
+        assertEquals(20,ref.other)
+        assertEquals(0,ref.party)
+        assertTrue(ref.canPlan)
+        assertTrue(!ref.canTransfer)
+    }
     @Test fun uncertainEffectsAreNotCounted() {
         val r=AtlasChargeReference.inspect(fixture.replace("\"Rate\":1000","\"Rate\":500"),listOf(2,1,1),listOf(11L,12L,13L))
         assertEquals(0,r.self)

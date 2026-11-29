@@ -8,7 +8,12 @@ data class ChargeReference(val name: String, val effects: List<ChargeEffect>, va
     val self: Int get() = effects.filter { it.target == "self" }.sumOf { it.percent }
     val party: Int get() = effects.filter { it.target == "ptAll" }.sumOf { it.percent }
     val target: Int? get() = effects.filter { it.target == "ptOne" }.let { if (it.size <= 1) it.sumOf { e -> e.percent } else null }
-    val canTransfer: Boolean get() = omitted.isEmpty() && self in 0..100 && party in 0..100 && target?.let { it in 0..100 } == true
+    val other: Int get() = effects.filter { it.target == "ptOther" }.sumOf { it.percent }
+    // Multiple single-target skills may all be assigned to one target in the integrated model.
+    val planTarget: Int get() = effects.filter { it.target=="ptOne" }.sumOf{it.percent}
+    val canPlan: Boolean get() = omitted.isEmpty() && listOf(self,party,other,planTarget).all{it in 0..100}
+    // The old text inventory cannot represent ptOther or multiple target choices.
+    val canTransfer: Boolean get() = canPlan && other==0 && target!=null
 }
 object AtlasChargeReference {
     fun inspect(text: String, levels: List<Int>, ids: List<Long>): ChargeReference {
@@ -48,7 +53,7 @@ object AtlasChargeReference {
                 if (v == null || raw !in 0..10000 || raw % 100 != 0 ||
                     v.optInt("Rate",-1) != 1000 || v.optInt("Turn",0) != 0 || v.optInt("Count",0) != 0 ||
                     extra.isNotEmpty() || conditional || f.optString("funcTargetTeam") != "player" ||
-                    target !in setOf("self","ptAll","ptOne")) {
+                    target !in setOf("self","ptAll","ptOne","ptOther")) {
                     omitted += "S$slot: $type / $target（条件・対象・数値要確認）"
                 } else effects += ChargeEffect(slot,ids[slot-1],target,raw/100)
             }

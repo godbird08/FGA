@@ -2,7 +2,7 @@ package io.github.fate_grand_automata.ui.planner
 import org.json.JSONObject
 
 data class BasicBuff(val slot:Int,val target:String,val type:String,val percent:Double,val turns:Int){
-    init{require(slot in 1..3&&target in setOf("self","ptAll","ptOne")&&type in setOf("upAtk","upNpdamage")&&percent in 0.0..100.0&&turns in 1..6)}
+    init{require(slot in 1..3&&target in setOf("self","ptAll","ptOne","ptOther")&&type in setOf("upAtk","upNpdamage")&&percent in 0.0..100.0&&turns in 1..6)}
 }
 /** Only simple positive timed effects. Conditional/card/trait-specific effects are not inferred. */
 object BasicBuffReference{
@@ -23,7 +23,7 @@ object BasicBuffReference{
             val before=out.size
             for(f in functions){
                 if(f.optString("funcType")!="addState"||f.optString("funcTargetTeam") !in setOf("player","playerAndEnemy"))continue
-                val target=f.optString("funcTargetType");if(target !in setOf("self","ptAll","ptOne"))continue
+                val target=f.optString("funcTargetType");if(target !in setOf("self","ptAll","ptOne","ptOther"))continue
                 if(!listOf("functvals","funcquestTvals","funcGroup").all{empty(f,it)})continue
                 val buffs=f.optJSONArray("buffs")?:continue
                 if(buffs.length()!=1)continue
