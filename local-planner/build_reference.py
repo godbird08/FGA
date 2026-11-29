@@ -8,6 +8,13 @@ def skill(s):
     return {**{k:s[k] for k in ("id","num","name","card","icon","detail") if k in s},
             "functions":[func(f) for f in s.get("functions",[])]}
 
+def ce_skill(s):
+    keys=("id","num","type","priority","condQuestId","condQuestPhase","condLv","condLimitCount","actIndividuality","extraPassive","skillAdd")
+    binding_keys=("svtId","num","condLimitCount","condQuestId","condQuestPhase","condLv","eventId","releaseConditions","script")
+    return {**{k:s[k] for k in keys if k in s},
+            "skillSvts":[{k:b[k] for k in binding_keys if k in b} for b in s.get("skillSvts",[])],
+            "functions":[func(f) for f in s.get("functions",[])]}
+
 def load(path):
     p=pathlib.Path(path)
     if p.stat().st_size>180_000_000: raise ValueError("reference too large")
@@ -43,6 +50,7 @@ def main(svt,eq,out,rates=None,relations=None):
         if x.get("type")!="servantEquip": continue
         e={k:x[k] for k in ("id","name","cost","atkBase","atkGrowth") if k in x}
         e["portrait"]=next(iter((x.get("extraAssets") or {}).get("faces",{}).get("ascension",{}).values()),"")
+        e["skills"]=[ce_skill(s) for s in x.get("skills",[])]
         equipment.append(e)
     if not (100<=len(servants)<=1500 and 100<=len(equipment)<=10000):
         raise ValueError("unexpected catalog size")

@@ -32,7 +32,7 @@ object InventoryUpdate {
         }
         for(f in er){
             val name=f[0];val a=eq[name]
-            val initial=if(f[1]=="?")requireNotNull(a?.initial){"新規礼装の初期NPが必要："+name} else f[1].toInt()
+            val initial=if(f[1]=="?")a?.initial?:0 else f[1].toInt()
             val count=if(f[2]=="?")requireNotNull(a?.count){"新規礼装の枚数が必要："+name} else f[2].toInt()
             if(count==0){
                 require(a!=null){"未登録の礼装は削除できません："+name}
@@ -41,9 +41,11 @@ object InventoryUpdate {
                 continue
             }
             val details=f.getOrNull(3)?.let{InventoryDetails.ce(it,a?.details?:CeDetails())}?:a?.details?:CeDetails()
-            require(a==null||a.details.lb==details.lb||f[1]!="?") { "凸状態変更時は初期NPも明示してください："+name }
-            val next=OwnedCe(name,initial,count,details)
-            if(next!=a){report+=name+"："+(a?.let{"初期NP "+it.initial+" / "+it.count+"枚"}?:"新規")+" → 初期NP "+initial+" / "+count+"枚"+(if(a?.details!=details)" / 追加情報 "+details.encode() else "");eq[name]=next}
+            // The integrated planner resolves initial NP from the public CE ID and LB.
+            // In the old manual planner, reset stale charge after a limit-break change.
+            val safeInitial=if(a!=null&&a.details.lb!=details.lb&&f[1]=="?")0 else initial
+            val next=OwnedCe(name,safeInitial,count,details)
+            if(next!=a){report+=name+"："+(a?.let{"初期NP "+it.initial+" / "+it.count+"枚"}?:"新規")+" → 初期NP "+safeInitial+" / "+count+"枚"+(if(a?.details!=details)" / 追加情報 "+details.encode() else "");eq[name]=next}
         }
         if(report.isEmpty())return InventoryDiff(roster,ce,emptyList())
         require(sv.size<=PartySearch.MAX_SERVANTS&&eq.size<=PartySearch.MAX_CE){"所持データ登録上限（500騎・1000種）を超えています"}

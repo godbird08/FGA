@@ -10,6 +10,14 @@ class PublicPlanningReferenceTest {
         val matrix=assertNotNull(c.classData,"Public class matrix missing")
         assertEquals(1.5,matrix.affinity("alterEgo","caster"))
         assertNull(matrix.affinity("alterEgo","not_a_class"))
+        fun ce(id:Long,lb:Int)=assertNotNull(CeReference.inspect(c.equipment.single{it.optLong("id")==id},lb))
+        assertEquals(80,ce(9400340,0).initialNp)
+        assertEquals(100,ce(9400340,4).initialNp)
+        assertEquals(30,ce(9400180,0).initialNp)
+        assertEquals(50,ce(9400180,4).initialNp)
+        assertEquals(60.0,ce(9400480,0).npDamage)
+        assertEquals(80.0,ce(9400480,4).npDamage)
+        println("Live CE limit-break reference: Kaleidoscope 80/100, Dragon Meridian 30/50, Black Grail 60/80")
         var usable=0
         var extraUsable=0
         val omissions=mutableMapOf<String,Int>()

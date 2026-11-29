@@ -10,7 +10,7 @@ data class OwnedAttacker(val name: String, val level: Int, val np: Int, val skil
         require(lowerDamage.size == 3 && lowerDamage.all { it == null || it >= 0 })
     }
 }
-data class OwnedCe(val name: String, val initial: Int, val count: Int, val details:CeDetails=CeDetails()) {
+data class OwnedCe(val name: String, val initial: Int, val count: Int, val details:CeDetails=CeDetails(),val publicEffects:CeEffects?=null) {
     init { require(name.isNotBlank() && initial in 0..100 && count in 1..999) }
 }
 data class QuestWaves(val name: String, val hp: List<List<Int>>) {
@@ -127,7 +127,7 @@ object PlannerText {
             }
         }.also { roster(it) }
     }
-    fun ce(text: String) = rows(text).map { line -> val f=line.split('|').map{it.trim()};require(f.size in 3..4);OwnedCe(f[0],f[1].toInt(),f[2].toInt(),f.getOrNull(3)?.let{InventoryDetails.ce(it)}?:CeDetails()) }
+    fun ce(text: String) = rows(text).map { line -> val f=line.split('|').map{it.trim()};require(f.size in 3..4);OwnedCe(f[0],maybe(f[1])?:0,f[2].toInt(),f.getOrNull(3)?.let{InventoryDetails.ce(it)}?:CeDetails()) }
     fun formatRoster(a:OwnedAttacker):String{
         fun n(v:Int?)=v?.toString()?:"?"
         val base=listOf(a.name,a.level,a.np,a.skills,n(a.self),n(a.append),n(a.target),n(a.lowerDamage[0]),n(a.lowerDamage[1]),n(a.lowerDamage[2]),n(a.party)).joinToString("|")

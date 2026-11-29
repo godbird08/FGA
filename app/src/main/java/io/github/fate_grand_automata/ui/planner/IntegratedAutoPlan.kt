@@ -111,7 +111,7 @@ object IntegratedAutoPlan {
             val enemy=e.clazz?:return null
             val aff=(if(r.classData!=null)r.classData.affinity(r.clazz,enemy) else affinity(r.clazz,enemy))?:return null
             val attr=attribute(r.attribute,e.attribute?:return null)?:return null
-            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,0.0,ce.publicEffects?.attack?:0.0,0.0,ce.publicEffects?.npDamage?:0.0,0.0,0.0,1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
     }
     fun margin(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):Long? =
@@ -129,8 +129,15 @@ object IntegratedAutoPlan {
             val x=exact(catalog.equipment,c.name,c.details.id)
             val extra=bondEquipment.singleOrNull{it.name==c.name}
             val cost=c.details.cost?:cost(x)?:extra?.cost?:return@mapNotNull null
-            val atk=c.details.atk?:c.details.level?.let{lv->x?.let{growth(it,lv)}}?:0
-            c.copy(details=c.details.copy(cost=cost,atk=atk))
+            val publicAtk=x?.let{growth(it,c.details.level?:1)}
+            val atk=publicAtk?:c.details.atk?:0
+            val effect=x?.let{CeReference.inspect(it,c.details.lb)}
+            if(effect==null)notes+=c.name+"：公開礼装効果なし（保存値を使用）"
+            else{
+                if(c.initial!=effect.initialNp)notes+=c.name+"：初期NPを公開参照から "+effect.initialNp+"% に試算"
+                if(effect.notes.isNotEmpty())notes+=c.name+"："+effect.notes.take(3).joinToString(" / ")
+            }
+            c.copy(initial=effect?.initialNp?:c.initial,details=c.details.copy(cost=cost,atk=atk),publicEffects=effect)
         }
         val equipment=allCe.map{c->val b=bondEquipment.singleOrNull{it.name==c.name};BondEquipment(c.name,c.details.cost!!,b?.bonus?:0,c.count,if(event.isBlank())0 else b?.eventDrop?:0)}
         val drops=equipment.associate{it.name to it.eventDrop}

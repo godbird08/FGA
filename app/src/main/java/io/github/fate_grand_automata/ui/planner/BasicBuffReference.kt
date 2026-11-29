@@ -56,7 +56,7 @@ data class TimedCarryResult(val sequence:CarrySequence?,val limited:Boolean)
 object TimedCarryPlanner{
     private data class Node(val wave:Int,val hp:List<Int>,val usedAt:List<Int>,val steps:List<CarryTurn>,val margin:Long)
     private data class Key(val wave:Int,val hp:List<Int>,val usedAt:List<Int>)
-    fun search(q:QuestWaves,base:List<List<Int>>,initial:Int,skills:List<TimedCarrySkill>,budget:Int=8192):TimedCarryResult{
+    fun search(q:QuestWaves,base:List<List<Int>>,initial:Int,skills:List<TimedCarrySkill>,budget:Int=8192,baseAtkBuff:Double=0.0,baseNpBuff:Double=0.0):TimedCarryResult{
         require(skills.size<=9&&initial in 0..300&&budget in 1..8192)
         require(base.size==3&&base.indices.all{base[it].size==q.hp[it].size&&base[it].all{d->d>=0}})
         val total=skills.sumOf{it.charge}+initial
@@ -80,7 +80,9 @@ object TimedCarryPlanner{
                         val active=skills.flatMapIndexed{i,s->s.buffs.filter{usedAt[i]>=0&&turn-usedAt[i]<it.turns}}
                         val atk=active.filter{it.type=="upAtk"}.sumOf{it.percent}
                         val power=active.filter{it.type=="upNpdamage"}.sumOf{it.percent}
-                        val damage=base[n.wave].map{(it*(1+atk/100)*(1+power/100)).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()}
+                        val atkFactor=(1+(baseAtkBuff+atk).coerceAtMost(400.0)/100)/(1+baseAtkBuff/100)
+                        val npFactor=(1+(baseNpBuff+power).coerceAtMost(500.0)/100)/(1+baseNpBuff/100)
+                        val damage=base[n.wave].map{(it*atkFactor*npFactor).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()}
                         val hp=n.hp.mapIndexed{i,h->(h-damage[i]).coerceAtLeast(0)}
                         val clear=hp.all{it==0}
                         val wave=if(clear)n.wave+1 else n.wave

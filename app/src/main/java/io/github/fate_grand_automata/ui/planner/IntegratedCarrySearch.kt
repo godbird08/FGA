@@ -105,7 +105,7 @@ object IntegratedCarrySearch{
         val tryBuff=(first+rankedAttempts.filter{it !in first}).take(24)
         if(tryBuff.size<attempts.size)limited=true
         for(a in tryBuff){
-            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills)
+            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills,baseAtkBuff=a.ce.publicEffects?.attack?:0.0,baseNpBuff=a.ce.publicEffects?.npDamage?:0.0)
             limited=limited||r.limited
             r.sequence?.let{fronts+=Front(a.a,a.ce,a.x,a.y,a.cost,it,true)}
         }
