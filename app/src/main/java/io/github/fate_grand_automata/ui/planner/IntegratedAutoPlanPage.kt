@@ -33,7 +33,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
     if(showFriend)FriendSupportDialog(friend,onSave={spec->friend=spec;prefs.edit().putString("friend_support",spec?.encode().orEmpty()).apply();result=null;pending=null;showFriend=false},onDismiss={showFriend=false})
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("自動編成・3〜6T試算")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("保存済み所持情報と公開クエスト、APK同梱の公開参照を使用。前衛各1回の通常攻撃宝具（単体は敵1体Waveのみ）、または攻撃役1騎＋支援2騎の連射を比較。フレンドは後衛または指定した前衛支援役。スキルNPと基本火力を自動試算。ゲーム操作は行いません。")
+            Text("保存済み所持情報と公開クエスト、APK同梱の公開参照を使用。前衛各1回の通常攻撃宝具（単体は敵1体Waveのみ）、攻撃役1騎＋支援2騎の連射、攻撃役2騎＋支援1騎を比較。フレンドは後衛または指定した前衛支援役。スキルNPと基本火力を自動試算。ゲーム操作は行いません。")
             Text(source.getString("quest","").orEmpty().ifBlank{"先にクエスト検索から敵情報を保存"})
             OutlinedTextField(cap,{cap=it;result=null;pending=null},enabled=!busy,label={Text("編成コスト上限")},singleLine=true)
             TextButton(enabled=!busy,onClick={event=!event;result=null;pending=null}){Text(if(event)"保存済みイベント加算を利用（特効倍率は未対応）" else "通常周回")}

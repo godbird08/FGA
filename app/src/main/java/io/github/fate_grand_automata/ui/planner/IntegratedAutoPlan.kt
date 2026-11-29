@@ -170,7 +170,9 @@ object IntegratedAutoPlan {
         }
         val master=mystic?.let{m->runCatching{m.support(requireNotNull(exact(catalog.mysticCodes,m.name,m.id)))}.getOrElse{notes+="魔術礼装："+it.message.orEmpty();null}}
         val carry=IntegratedCarrySearch.find(references,allCe,quest,enemies,support+borrowed,allMembers,equipment,cap,event,bondFirst,master,mystic)
-        if(references.size<3)return Result(carry.candidates,carry.examined,carry.limited,notes+listOf("各1宝具の攻撃役3騎不足。連射候補のみ評価"))
+        val joint=IntegratedJointSearch.find(references,allCe,quest,enemies,support+borrowed,allMembers,equipment,cap,event,bondFirst,master,mystic)
+        val repeatCandidates=carry.candidates+joint.candidates
+        if(references.size<3)return Result(repeatCandidates.sortedBy{it.turns}.take(5),carry.examined+joint.examined,carry.limited||joint.limited,notes+listOf("各1宝具の攻撃役3騎不足。連射・複数攻撃役候補を評価"))
         val ranked=references.sortedByDescending{it.baseAtk*it.multiplier*it.card.factor+1000*((it.attacker.self?:0)+(it.attacker.party?:0))}
         val selected=ranked.take(60)
         val equip=allCe.sortedWith(compareByDescending<OwnedCe>{drops[it.name]?:0}.thenByDescending{it.initial}.thenByDescending{it.details.atk?:0}.thenBy{it.details.cost}).take(60)
@@ -180,7 +182,7 @@ object IntegratedAutoPlan {
             val hp=quest.hp[w-1].maxOrNull()!!
             matrix[EquipDamageKey(r.attacker.name,c.name,w)]=(hp.toLong()+m).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
         }
-        if(matrix.isEmpty())return Result(carry.candidates,carry.examined,carry.limited,notes+"敵クラス・属性が対応外")
+        if(matrix.isEmpty())return Result(repeatCandidates.sortedBy{it.turns}.take(5),carry.examined+joint.examined,carry.limited||joint.limited,notes+"敵クラス・属性が対応外")
         val search=PartySearch.search(selected.map{it.attacker},equip,quest,eventDrops=drops,damageByEquip=matrix,frontCost={a,c->
             a.indices.all{i->EquipDamageKey(a[i].name,c[i].name,i+1) in matrix} &&
             a.sumOf{it.details.cost!!}+c.sumOf{it.details.cost!!}<=cap
@@ -206,7 +208,7 @@ object IntegratedAutoPlan {
                 steps,"通常攻撃宝具（単体は敵1体Waveのみ）・即時NPの基本火力試算。バフ・ギミック・実戦未確認。",
                 PlannedCommand.encode((1..3).map{w->PlannedTurn(w,if(w==1)plannedSkills else emptyList(),w-1)})),o.minMargin)
         }.sortedWith(compareByDescending<Candidate>{it.plan.drop}.thenByDescending{it.plan.rearBond}.thenByDescending{it.margin?:Long.MIN_VALUE})
-        val combined=(result+carry.candidates).sortedWith(compareBy<Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{if(bondFirst)it.bonus.toLong() else it.margin?:Long.MIN_VALUE}.thenBy{it.plan.steps.size})
-        return Result(combined.take(5),search.examined+carry.examined,search.truncated||carry.limited||selected.size<references.size||equip.size<allCe.size,notes+listOf("計算対象 "+selected.size+"騎 / "+equip.size+"礼装（コスト確認 "+allMembers.size+"騎）"))
+        val combined=(result+repeatCandidates).sortedWith(compareBy<Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{if(bondFirst)it.bonus.toLong() else it.margin?:Long.MIN_VALUE}.thenBy{it.plan.steps.size})
+        return Result(combined.take(5),search.examined+carry.examined+joint.examined,search.truncated||carry.limited||joint.limited||selected.size<references.size||equip.size<allCe.size,notes+listOf("計算対象 "+selected.size+"騎 / "+equip.size+"礼装（コスト確認 "+allMembers.size+"騎）"))
     }
 }
