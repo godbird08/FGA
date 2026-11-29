@@ -60,6 +60,7 @@ fun NpPlannerDialog(onDismiss: () -> Unit, battleConfigs: () -> List<io.github.f
         15 -> InventoryUpdatePage { page = 0 }
         16 -> PartySlotPlanPage { page = 0 }
         17 -> EventDamagePage { page = 0 }
+        18 -> ExtendedTurnPage { page = 0 }
         else -> AlertDialog(onDismissRequest = onDismiss, title = { Text("周回編成プランナー（試作）") }, text = {
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("オフライン計算・公開データ参照。実際の撃破は保証しません。")
@@ -78,6 +79,7 @@ fun NpPlannerDialog(onDismiss: () -> Unit, battleConfigs: () -> List<io.github.f
                 Button(onClick = { page = 4 }) { Text("Atlas Academy 公開データ参照") }
                 Button(onClick = { page = 5 }) { Text("初見クエスト検索") }
                 Button(onClick = { page = 6 }) { Text("宝具連射・支援役の編成試算") }
+                Button(onClick = { page = 18 }) { Text("3〜6ターンの撃破手順を試算") }
                 Button(onClick = { page = 7 }) { Text("宝具NP回収試算") }
                 Button(onClick = { page = 8 }) { Text("礼装別の宝具火力比較") }
             }

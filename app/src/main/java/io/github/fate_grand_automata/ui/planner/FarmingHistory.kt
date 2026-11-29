@@ -41,6 +41,19 @@ fun FarmingHistoryPage(onDismiss:()->Unit){
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("停止したセッションを最大100件保存します。周回数はFGAの集計値です。強制終了時は記録されない場合があります。")
             if(rows.length()==0)Text("履歴なし")
+            val groups=HistorySummary.aggregate((0 until minOf(rows.length(),100)).map{ i ->
+                val r=rows.getJSONObject(i)
+                HistorySession(r.optString("config").takeUnless{it=="null"||it.isBlank()}?:"未記録",r.optInt("party",-1).takeIf{it in 1..15},r.optInt("runs"),r.optInt("withdraws"),r.optLong("seconds"),r.optInt("ces"))
+            })
+            if(groups.isNotEmpty()){
+                Text("戦闘設定名・PARTY別集計（異なるクエストが混在する場合あり）")
+                groups.forEach{g->
+                    val sec=g.secondsPerRun?.let{String.format(java.util.Locale.JAPAN,"%.1f",it)}?:"不明"
+                    val speed=g.runsPerHour?.let{String.format(java.util.Locale.JAPAN,"%.1f",it)}?:"不明"
+                    Text(g.config+" / PARTY "+(g.party?:"未記録")+" / "+g.sessions+"セッション\n周回 "+g.runs+" / "+sec+"秒/周 / "+speed+"周/時 / 撤退 "+g.withdraws+" / CE "+g.ce)
+                }
+                HorizontalDivider()
+            }
             for(i in 0 until rows.length()){
                 val row=rows.getJSONObject(i)
                 Text(DateFormat.getDateTimeInstance().format(Date(row.getLong("at")))+" / "+row.optString("reason")+(row.optString("config").takeIf{it.isNotBlank()&&it!="null"}?.let{" / "+it}?:"")+
