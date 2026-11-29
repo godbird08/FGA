@@ -17,6 +17,17 @@ class IntegratedAutoPlanTest{
         x.getJSONArray("noblePhantasms").getJSONObject(0).put("card",4)
         assertFails{IntegratedAutoPlan.reference(a,x)}
     }
+    @Test fun singleTargetOnlyClearsSingleEnemyWave(){
+        val a=OwnedAttacker("A",1,1,"1/1/1",null,0,null,List(3){null})
+        val x=sv("A",1)
+        x.getJSONArray("noblePhantasms").getJSONObject(0).getJSONArray("functions").getJSONObject(0).put("funcTargetType","enemy")
+        val r=IntegratedAutoPlan.reference(a,x)
+        assertTrue(r.singleTarget)
+        val ce=OwnedCe("CE",0,1,CeDetails(cost=1,atk=0))
+        val e=AtlasImport.EnemyReference(1,"E",100,"lancer","man",null)
+        assertNotNull(IntegratedAutoPlan.damage(r,ce,listOf(e)))
+        assertNull(IntegratedAutoPlan.damage(r,ce,listOf(e,e)))
+    }
     @Test fun publicClassMatrixAllowsExtraClassesAndRejectsUnknown(){
         val a=OwnedAttacker("A",1,1,"1/1/1",null,0,null,List(3){null})
         val matrix=IntegratedAutoPlan.ClassReference(mapOf("alterEgo" to 1000),mapOf("alterEgo" to mapOf("caster" to 1500)))

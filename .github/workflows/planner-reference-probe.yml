@@ -119,3 +119,28 @@ jobs:
           else:
               raise SystemExit("No public 3-wave enemy sample")
           PY
+
+      - name: Inspect public special NP, passive and Mystic Code schemas
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --compressed --max-time 60 --retry 1 "https://api.atlasacademy.io/export/JP/nice_mystic_code.json" -o "$RUNNER_TEMP/mystic.json"
+          python3 - "$RUNNER_TEMP/servants.json" "$RUNNER_TEMP/mystic.json" <<'PY'
+          import collections,json,sys
+          svt=json.load(open(sys.argv[1])); mc=json.load(open(sys.argv[2]))
+          for x in mc[:5]:
+              print("MYSTIC",x.get("id"),x.get("name"),sorted(x))
+              for s in x.get("skills",[]):
+                  print("MYSTIC SKILL",s.get("id"),s.get("num"),s.get("name"),s.get("coolDown"),[(f.get("funcType"),f.get("funcTargetType"),f.get("funcTargetTeam"),(f.get("svals") or [{}])[0],f.get("buffs",[])[:1]) for f in s.get("functions",[])])
+          counts=collections.Counter(); samples={}
+          for x in svt:
+              for np in x.get("noblePhantasms",[]):
+                  for f in np.get("functions",[]):
+                      typ=f.get("funcType","")
+                      if not typ.startswith("damageNp") or typ=="damageNp":continue
+                      key=(typ,f.get("funcTargetType"),tuple(sorted((f.get("svals") or [{}])[0])))
+                      counts[key]+=1
+                      samples.setdefault(key,(x.get("name"),np.get("id"),f.get("svals",[])[:2],f.get("svals2",[])[:1],f.get("functvals"),f.get("funcquestTvals"),f.get("buffs")))
+          for k,n in counts.most_common(25):print("SPECIAL NP",n,k,samples[k])
+          for x in svt[:5]:
+              print("PASSIVE",x.get("name"),[(s.get("id"),s.get("num"),s.get("name"),sorted(s),[(f.get("funcType"),f.get("funcTargetType"),f.get("funcTargetTeam"),(f.get("svals") or [{}])[0],f.get("buffs",[])[:1]) for f in s.get("functions",[])]) for s in x.get("classPassive",[])][:4])
+          PY

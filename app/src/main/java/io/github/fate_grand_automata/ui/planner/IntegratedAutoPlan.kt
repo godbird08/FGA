@@ -7,7 +7,7 @@ import org.json.JSONObject
  * The model intentionally omits buffs, refund, passive/conditional effects and gimmicks. */
 object IntegratedAutoPlan {
     data class Reference(val attacker:OwnedAttacker,val baseAtk:Int,val clazz:String,val attribute:String,
-        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val classData:ClassReference?=null,val refund:PublicNpRefund?=null)
+        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val classData:ClassReference?=null,val refund:PublicNpRefund?=null,val singleTarget:Boolean=false)
     data class ClassReference(val attack:Map<String,Int>,val relation:Map<String,Map<String,Int>>){
         fun rate(c:String):Double?=attack[c]?.takeIf{it in 100..2000}?.div(1000.0)
         fun affinity(a:String,e:String):Double?=relation[a]?.get(e)?.takeIf{it in 0..5000}?.div(1000.0)
@@ -93,9 +93,9 @@ object IntegratedAutoPlan {
         }
         val fs=objects(np.getJSONArray("functions"))
         val damaging=fs.filter{it.optString("funcType").startsWith("damageNp")}
-        require(damaging.size==1){"通常全体宝具以外"}
+        require(damaging.size==1){"通常攻撃宝具以外"}
         val f=damaging.single()
-        require(f.optString("funcType")=="damageNp"&&f.optString("funcTargetType")=="enemyAll"&&f.optString("funcTargetTeam") in setOf("enemy","playerAndEnemy")){"通常全体宝具以外"}
+        require(f.optString("funcType")=="damageNp"&&f.optString("funcTargetType") in setOf("enemyAll","enemy")&&f.optString("funcTargetTeam") in setOf("enemy","playerAndEnemy")){"通常攻撃宝具以外"}
         val v=f.getJSONArray("svals").getJSONObject(a.np-1)
         require(v.optInt("Rate",-1)==1000&&v.optInt("Value",-1)>0){"倍率不明"}
         require(v.keys().asSequence().toSet().all{it in setOf("Rate","Value","Turn","Count")}){"特殊宝具倍率"}
@@ -103,9 +103,11 @@ object IntegratedAutoPlan {
         require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition")}){"退場・交代宝具"}
         val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else if(it==10)20 else 9+it}
         return Reference(a.copy(self=ref.self,party=ref.party,target=ref.planTarget,other=ref.other,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
-            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x),classData,PublicNpRefund.from(np,card,a.np))
+            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x),classData,PublicNpRefund.from(np,card,a.np),f.optString("funcTargetType")=="enemy")
     }
     fun damage(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):List<Int>?{
+        // Single-target NPs can only be used without an explicit enemy target when exactly one enemy exists.
+        if(r.singleTarget&&enemies.size!=1)return null
         val classAtk=if(r.classData!=null)r.classData.rate(r.clazz)?:return null else when(r.clazz){"archer"->0.95;"lancer"->1.05;"caster","assassin"->0.9;"berserker"->1.1;else->1.0}
         return enemies.map{e->
             val enemy=e.clazz?:return null
@@ -191,7 +193,7 @@ object IntegratedAutoPlan {
             }
             o.attackers.forEachIndexed{i,a->steps+="W"+(i+1)+" "+a.name+" 宝具（計算NP "+o.np.totals[i]+"%）"}
             Candidate(SlotPlan(quest.name,members,3,front+rear.cost,event,rear.eventDrop+o.ces.sumOf{drops[it.name]?:0},rear.bonus,emptyList(),System.currentTimeMillis(),
-                steps,"通常全体宝具・即時NPのみの基本火力試算。バフ・ギミック・実戦未確認。",
+                steps,"通常攻撃宝具（単体は敵1体Waveのみ）・即時NPの基本火力試算。バフ・ギミック・実戦未確認。",
                 PlannedCommand.encode((1..3).map{w->PlannedTurn(w,if(w==1)plannedSkills else emptyList(),w-1)})),o.minMargin)
         }.sortedWith(compareByDescending<Candidate>{it.plan.drop}.thenByDescending{it.plan.rearBond}.thenByDescending{it.margin?:Long.MIN_VALUE})
         val combined=(result+carry.candidates).sortedWith(compareBy<Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{if(bondFirst)it.bonus.toLong() else it.margin?:Long.MIN_VALUE}.thenBy{it.plan.steps.size})

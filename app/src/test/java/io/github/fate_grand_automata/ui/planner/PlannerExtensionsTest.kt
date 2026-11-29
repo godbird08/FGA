@@ -49,7 +49,7 @@ class PlannerExtensionsTest {
             val raw=QuestLookup.phaseRaw(h)
             val first=org.json.JSONObject(raw).getJSONArray("stages").getJSONObject(0).getJSONArray("enemies").getJSONObject(0)
             println("Public enemy keys: "+first.keys().asSequence().toList().sorted())
-            println("Public enemy NP fields: "+listOf("tdRate","serverMod","enemyScript","enemyInfo","svt").joinToString(" | "){k->k+":"+first.opt(k).toString().take(1200)})
+            println("Public enemy NP fields: "+listOf("tdRate","serverMod","enemyScript","enemyInfo","svt").joinToString(" | "){k->k+":"+(first.opt(k)?.toString()?:"null").take(1200)})
             QuestLookup.parsePhase(raw,h)
         }.onFailure{failures+="ID "+h.id+"/"+h.phase+": "+it.message}.getOrNull()}
         println("Phase attempts: "+failures.joinToString("; "))
