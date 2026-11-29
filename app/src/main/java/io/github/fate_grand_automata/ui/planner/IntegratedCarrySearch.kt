@@ -49,6 +49,7 @@ object CarrySequencePlanner{
 }
 object IntegratedCarrySearch{
     data class Result(val candidates:List<IntegratedAutoPlan.Candidate>,val examined:Int,val limited:Boolean)
+    private data class Front(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val sequence:CarrySequence)
     private fun charges(s:CarrySupport,carry:String):List<CarryCharge> = s.charge.effects.groupBy{it.skill}.mapNotNull{(slot,effects)->
         val applicable=effects.filter{it.target in setOf("ptOne","ptAll")||(it.target=="self"&&s.name==carry)}
         val value=applicable.sumOf{it.percent}
@@ -60,6 +61,7 @@ object IntegratedCarrySearch{
         val selected=refs.sortedByDescending{it.baseAtk*it.multiplier*it.card.factor}.take(12)
         val ce=ces.sortedWith(compareByDescending<OwnedCe>{it.initial}.thenByDescending{it.details.atk?:0}.thenByDescending{drops[it.name]?:0}.thenBy{it.details.cost}).take(8)
         val out=mutableListOf<IntegratedAutoPlan.Candidate>()
+        val fronts=mutableListOf<Front>()
         var examined=0;var limited=selected.size<refs.size||ce.size<ces.size
         for(r in selected){
             val a=r.attacker
@@ -79,6 +81,16 @@ object IntegratedCarrySearch{
                     val front=own.cost+x.cost+y.cost+c.details.cost!!
                     if(front>cap)continue
                     val sequence=CarrySequencePlanner.search(q,damage,c.initial+(a.append?:0),charges(own,a.name)+charges(x,a.name)+charges(y,a.name))?:continue
+                    fronts+=Front(a,c,x,y,front,sequence)
+                }
+            }
+        }
+        val ranked=fronts.sortedWith(compareBy<Front>{it.sequence.turns.size}.thenByDescending{drops[it.ce.name]?:0}.thenBy{it.cost}.thenByDescending{it.sequence.margin})
+        val leaders=ranked.distinctBy{it.a.name}
+        val chosen=(leaders+ranked.filter{it !in leaders}).take(32)
+        if(chosen.size<fronts.size)limited=true
+        for(f in chosen){
+            val (a,c,x,y,front,sequence)=f
                     val rear=BondPlanning.rear(setOf(a.name,x.name,y.name),mapOf(c.name to 1),members,equipment,cap-front,
                         preferBondBonus=bondFirst,preferEvent=event.isNotBlank(),equipmentSlots=4)?:continue
                     val e=rear.equipment
@@ -91,8 +103,6 @@ object IntegratedCarrySearch{
                     out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
                     out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
                     if(out.size>5)out.removeAt(out.lastIndex)
-                }
-            }
         }
         return Result(out,examined,limited)
     }

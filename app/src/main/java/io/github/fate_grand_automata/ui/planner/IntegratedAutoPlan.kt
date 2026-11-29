@@ -160,7 +160,7 @@ object IntegratedAutoPlan {
             Candidate(SlotPlan(quest.name,members,3,front+rear.cost,event,rear.eventDrop+o.ces.sumOf{drops[it.name]?:0},rear.bonus,emptyList(),System.currentTimeMillis(),
                 steps,"通常全体宝具・即時NPのみの基本火力試算。バフ・ギミック・実戦未確認。"),o.minMargin)
         }.sortedWith(compareByDescending<Candidate>{it.plan.drop}.thenByDescending{it.plan.rearBond}.thenByDescending{it.margin?:Long.MIN_VALUE})
-        val combined=(result+carry.candidates).sortedWith(compareBy<Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{if(bondFirst)it.bonus else it.margin?:Long.MIN_VALUE}.thenBy{it.plan.steps.size})
+        val combined=(result+carry.candidates).sortedWith(compareBy<Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{if(bondFirst)it.bonus.toLong() else it.margin?:Long.MIN_VALUE}.thenBy{it.plan.steps.size})
         return Result(combined.take(5),search.examined+carry.examined,search.truncated||carry.limited||selected.size<references.size||equip.size<allCe.size,notes+listOf("計算対象 "+selected.size+"騎 / "+equip.size+"礼装（コスト確認 "+allMembers.size+"騎）"))
     }
 }

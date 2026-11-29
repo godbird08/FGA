@@ -5,7 +5,7 @@ def func(f):
     return {k:f[k] for k in ("funcType","funcTargetType","funcTargetTeam","svals","functvals","funcquestTvals","funcGroup","buffs") if k in f}
 
 def skill(s):
-    return {**{k:s[k] for k in ("id","num","name","card") if k in s},
+    return {**{k:s[k] for k in ("id","num","name","card","icon","detail") if k in s},
             "functions":[func(f) for f in s.get("functions",[])]}
 
 def load(path):
@@ -20,11 +20,16 @@ def main(svt,eq,out):
     for x in load(svt):
         if x.get("type") not in ("normal","heroine"): continue
         y={k:x[k] for k in ("id","name","className","attribute","cost","atkBase","atkGrowth") if k in x}
+        y["portrait"]=next(iter((x.get("extraAssets") or {}).get("faces",{}).get("ascension",{}).values()),"")
         y["skills"]=[skill(s) for s in x.get("skills",[])]
         y["noblePhantasms"]=[skill(s) for s in x.get("noblePhantasms",[])]
         servants.append(y)
-    equipment=[{k:x[k] for k in ("id","name","cost","atkBase","atkGrowth") if k in x}
-               for x in load(eq) if x.get("type")=="servantEquip"]
+    equipment=[]
+    for x in load(eq):
+        if x.get("type")!="servantEquip": continue
+        e={k:x[k] for k in ("id","name","cost","atkBase","atkGrowth") if k in x}
+        e["portrait"]=next(iter((x.get("extraAssets") or {}).get("faces",{}).get("ascension",{}).values()),"")
+        equipment.append(e)
     if not (100<=len(servants)<=1500 and 100<=len(equipment)<=10000):
         raise ValueError("unexpected catalog size")
     raw=json.dumps({"version":1,"generated":int(time.time()),"servants":servants,"equipment":equipment},ensure_ascii=False,separators=(",",":"))

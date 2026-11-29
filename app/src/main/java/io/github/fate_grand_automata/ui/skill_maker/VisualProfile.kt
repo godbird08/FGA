@@ -19,10 +19,11 @@ import io.github.fate_grand_automata.ui.planner.SlotPlanStore
 import io.github.fate_grand_automata.ui.planner.PlannerText
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.*
 
 /** Display-only annotations per existing battle config. No game input or network requests. */
-data class VisualProfile(val name:String="",val detail:String="",val portrait:String="",val skills:List<String> = List(3){""},val effects:List<String> = List(3){""},val icons:List<String> = List(3){""}){
-    init { require(name.length<=100&&detail.length<=200&&skills.size==3&&effects.size==3&&skills.all{it.length<=100}&&effects.all{it.length<=500}); require(validVisualUri(portrait)&&icons.size==3&&icons.all(::validVisualUri)) }
+data class VisualProfile(val name:String="",val detail:String="",val portrait:String="",val skills:List<String> = List(3){""},val effects:List<String> = List(3){""},val icons:List<String> = List(3){""},val npName:String="",val npDetail:String="",val npIcon:String=""){
+    init { require(name.length<=100&&detail.length<=200&&skills.size==3&&effects.size==3&&skills.all{it.length<=100}&&effects.all{it.length<=500}); require(validVisualUri(portrait)&&icons.size==3&&icons.all(::validVisualUri)&&npName.length<=100&&npDetail.length<=500&&validVisualUri(npIcon)) }
 }
 private fun validVisualUri(value:String)=value.isEmpty()||value.startsWith("content://")||value.startsWith("file://")
 class VisualProfileStore(context:Context){
@@ -31,13 +32,13 @@ class VisualProfileStore(context:Context){
         val a=JSONArray(prefs.getString(id,"[]"))
         require(a.length()==3)
         List(3){i->val x=a.getJSONObject(i)
-            VisualProfile(x.getString("name"),x.getString("detail"),x.getString("portrait"),List(3){j->x.getJSONArray("skills").getString(j)},List(3){j->x.getJSONArray("effects").getString(j)},List(3){j->x.optJSONArray("icons")?.optString(j).orEmpty()})
+            VisualProfile(x.getString("name"),x.getString("detail"),x.getString("portrait"),List(3){j->x.getJSONArray("skills").getString(j)},List(3){j->x.getJSONArray("effects").getString(j)},List(3){j->x.optJSONArray("icons")?.optString(j).orEmpty()},x.optString("npName"),x.optString("npDetail"),x.optString("npIcon"))
         }
     }.getOrElse{List(3){VisualProfile()}}
     fun matching(name:String):List<VisualProfile> = if(name.isBlank())emptyList() else prefs.all.keys.flatMap{read(it)}.filter{it.name==name && (it.skills.any{v->v.isNotBlank()}||it.portrait.isNotBlank())}.map{it.copy(detail="")}.distinct()
     fun save(id:String,profiles:List<VisualProfile>){
         require(profiles.size==3)
-        val a=JSONArray(profiles.map{p->JSONObject().put("name",p.name).put("detail",p.detail).put("portrait",p.portrait).put("skills",JSONArray(p.skills)).put("effects",JSONArray(p.effects)).put("icons",JSONArray(p.icons))})
+        val a=JSONArray(profiles.map{p->JSONObject().put("name",p.name).put("detail",p.detail).put("portrait",p.portrait).put("skills",JSONArray(p.skills)).put("effects",JSONArray(p.effects)).put("icons",JSONArray(p.icons)).put("npName",p.npName).put("npDetail",p.npDetail).put("npIcon",p.npIcon)})
         check(prefs.edit().putString(id,a.toString()).commit())
     }
 }
@@ -54,6 +55,8 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
     var selected by remember{mutableStateOf(0)}
     var message by remember{mutableStateOf("")}
     var publicLookup by remember{mutableStateOf(false)}
+    var importing by remember{mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
     val profileStore=remember(context){VisualProfileStore(context)}
     val owned=remember(context){runCatching{PlannerText.roster(context.getSharedPreferences("local_party_search_v2",Context.MODE_PRIVATE).getString("roster","").orEmpty())}.getOrDefault(emptyList())}
     fun update(i:Int,p:VisualProfile){profiles=profiles.toMutableList().also{it[i]=p}}
@@ -67,7 +70,7 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
             }.onFailure{message="画像の参照を保存できませんでした"}
         }
     }
-    AlertDialog(onDismissRequest=onClose,title={Text("サーヴァント・スキル表示設定")},text={
+    AlertDialog(onDismissRequest={if(!importing)onClose()},title={Text("サーヴァント・スキル表示設定")},text={
         Column(Modifier.heightIn(max=300.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text("任意の表示補助です。設定しなくても従来どおり使えます。初期前衛に対応。スキルの効果や対象は自分で確認してください。")
             if(party in 0..14)TextButton(onClick={
@@ -78,6 +81,22 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
                     message="計画から名前と礼装を読み込みました。実際の前衛と照合してください。"
                 }
             }){Text("PARTY "+(party+1)+" の計画から名前を読込")}
+            if(party in 0..14)Button(enabled=!importing,onClick={
+                val plan=runCatching{SlotPlanStore(context).read(party+1)}.getOrNull()
+                if(plan==null){message="保存済み計画なし";return@Button}
+                val before=profiles
+                importing=true
+                scope.launch{
+                    try{
+                        profiles=withContext(Dispatchers.IO){
+                            val c=PlanningVisualReference.catalog(context)
+                            plan.members.take(3).mapIndexed{i,m->PlanningVisualReference.profile(context,c,m,owned.singleOrNull{it.name==m.name},before[i])}
+                        }
+                        message="公開情報をまとめて読み込みました。実際の編成・強化状態と照合して保存してください。"
+                    }catch(e:CancellationException){throw e}catch(e:Exception){message="読込失敗："+e.message.orEmpty()}finally{importing=false}
+                }
+            }){Text(if(importing)"取得中" else "PARTY計画の画像・スキル・宝具を一括読込")}
+            Text("画像読込時のみ公開画像URLに接続します。画像取得失敗時は名称を表示します。")
             Row{(0..2).forEach{i->TextButton(onClick={selected=i}){Text(if(selected==i)"● 前衛 "+(i+1) else "前衛 "+(i+1))}}}
             val p=profiles[selected]
             VisualPortrait(p)
@@ -100,5 +119,5 @@ fun VisualProfileDialog(initial:List<VisualProfile>,party:Int,onSave:(List<Visua
             }
             Text(message)
         }
-    },confirmButton={TextButton(onClick={onSave(profiles)}){Text("表示だけ保存")}},dismissButton={TextButton(onClick=onClose){Text("戻る")}})
+    },confirmButton={TextButton(enabled=!importing,onClick={onSave(profiles)}){Text("表示だけ保存")}},dismissButton={TextButton(enabled=!importing,onClick=onClose){Text("戻る")}})
 }

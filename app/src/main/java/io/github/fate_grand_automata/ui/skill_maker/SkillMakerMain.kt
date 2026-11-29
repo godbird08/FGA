@@ -63,6 +63,8 @@ fun SkillMakerMain(
     val profileStore = remember(context) { VisualProfileStore(context) }
     var profiles by remember(vm.battleConfig.id) { mutableStateOf(profileStore.read(vm.battleConfig.id)) }
     var showProfiles by remember { mutableStateOf(false) }
+    var proposal by remember { mutableStateOf<List<String>?>(null) }
+    proposal?.let { steps -> androidx.compose.material3.AlertDialog(onDismissRequest={proposal=null},title={Text("保存済み戦闘手順案")},text={Column(Modifier.padding(4.dp)){steps.forEach{Text(it)}}},confirmButton={androidx.compose.material3.TextButton(onClick={proposal=null}){Text("閉じる")}}) }
     val current by vm.currentIndex
     val swapped = vm.skillCommand.take(current + 1).any { it is SkillMakerEntry.Action && it.action is AutoSkillAction.OrderChange }
     if (showProfiles) VisualProfileDialog(profiles, vm.battleConfig.party, { next -> profileStore.save(vm.battleConfig.id, next); profiles = next; showProfiles = false }, { showProfiles = false })
@@ -167,6 +169,7 @@ fun SkillMakerMain(
                 }
 
                 androidx.compose.material3.TextButton(onClick = { showProfiles = true }) { Text("サーヴァント・スキル表示設定") }
+                if(vm.battleConfig.party in 0..14) androidx.compose.material3.TextButton(onClick={proposal=runCatching{io.github.fate_grand_automata.ui.planner.SlotPlanStore(context).read(vm.battleConfig.party+1)?.steps.orEmpty()}.getOrDefault(emptyList()).ifEmpty{listOf("保存済み手順案なし")}}){Text("PARTY手順案を確認")}
                 if (swapped) Text("交代後：初期編成の表示を解除（位置で指定）")
                 Skills(
                     profiles = if(swapped) emptyList() else profiles,
@@ -252,7 +255,7 @@ fun Skills(
                     if (profile != null && profile.name.isNotBlank()) {
                         var showDetails by remember { mutableStateOf(false) }
                         Box(Modifier.clickable { showDetails = true }) { VisualPortrait(profile) }
-                        if(showDetails) androidx.compose.material3.AlertDialog(onDismissRequest={showDetails=false},title={Text(profile.name)},text={Column(Modifier.then(Modifier)){profile.skills.forEachIndexed{i,s->Text("S"+(i+1)+" "+s);Text(profile.effects[i].ifBlank{"効果未確認"})}}},confirmButton={androidx.compose.material3.TextButton(onClick={showDetails=false}){Text("閉じる")}})
+                        if(showDetails) androidx.compose.material3.AlertDialog(onDismissRequest={showDetails=false},title={Text(profile.name)},text={Column(Modifier.then(Modifier)){profile.skills.forEachIndexed{i,s->Text("S"+(i+1)+" "+s);Text(profile.effects[i].ifBlank{"効果未確認"})};if(profile.npName.isNotBlank()){Text("宝具："+profile.npName);Text(profile.npDetail.ifBlank{"詳細未確認"})}}},confirmButton={androidx.compose.material3.TextButton(onClick={showDetails=false}){Text("閉じる")}})
                         Text(profile.name, modifier = Modifier.clickable { showDetails = true }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         if(profile.detail.isNotBlank()) Text(profile.detail, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, maxLines=1)
                     }
