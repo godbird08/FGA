@@ -26,10 +26,10 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
     var showFriend by remember{mutableStateOf(false)}
     var mystic by remember{mutableStateOf(runCatching{MysticCodeSpec.decode(prefs.getString("mystic_code","").orEmpty())}.getOrNull())}
     var showMystic by remember{mutableStateOf(false)}
-    if(showMystic)MysticCodeDialog(mystic,onSave={spec->mystic=spec;prefs.edit().putString("mystic_code",spec?.encode().orEmpty()).apply();result=null;pending=null;showMystic=false},onDismiss={showMystic=false})
     var result by remember{mutableStateOf<IntegratedAutoPlan.Result?>(null)}
     var pending by remember{mutableStateOf<SlotPlan?>(null)}
     var message by remember{mutableStateOf("")}
+    if(showMystic)MysticCodeDialog(mystic,onSave={spec->mystic=spec;prefs.edit().putString("mystic_code",spec?.encode().orEmpty()).apply();result=null;pending=null;showMystic=false},onDismiss={showMystic=false})
     if(showFriend)FriendSupportDialog(friend,onSave={spec->friend=spec;prefs.edit().putString("friend_support",spec?.encode().orEmpty()).apply();result=null;pending=null;showFriend=false},onDismiss={showFriend=false})
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("自動編成・3〜6T試算")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
