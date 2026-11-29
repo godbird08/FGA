@@ -3,6 +3,23 @@ import org.json.JSONObject
 import kotlin.test.*
 class IntegratedAutoPlanTest{
     private fun sv(name:String,id:Int)=JSONObject("""{"id":$id,"name":"$name","className":"saber","attribute":"man","cost":3,"atkBase":1000,"atkGrowth":[1000],"skills":[{"id":11,"num":1,"functions":[{"funcType":"gainNp","funcTargetType":"self","funcTargetTeam":"player","svals":[{"Rate":1000,"Value":10000}]}]},{"id":12,"num":2,"functions":[]},{"id":13,"num":3,"functions":[]}],"noblePhantasms":[{"id":14,"card":"buster","functions":[{"funcType":"damageNp","funcTargetType":"enemyAll","funcTargetTeam":"playerAndEnemy","svals":[{"Rate":1000,"Value":6000}]}]}]}""")
+    @Test fun traitMultiplierAndPartialSkills(){
+        val a=OwnedAttacker("A",1,1,"1/1/1",null,0,null,List(3){null})
+        val x=sv("A",1)
+        val np=x.getJSONArray("noblePhantasms").getJSONObject(0).getJSONArray("functions").getJSONObject(0)
+        np.put("funcType","damageNpIndividual")
+        np.getJSONArray("svals").getJSONObject(0).put("Target",2002).put("Correction",1500)
+        x.getJSONArray("skills").getJSONObject(1).getJSONArray("functions").put(JSONObject("""{"funcType":"lossNp","funcTargetType":"self","funcTargetTeam":"player"}"""))
+        val ref=IntegratedAutoPlan.reference(a,x)
+        assertEquals(setOf(1,3),ref.charge.usableSlots)
+        assertEquals(100,ref.charge.self)
+        assertEquals(2002,ref.specialTrait)
+        val ce=OwnedCe("CE",0,1,CeDetails(cost=1,atk=0))
+        val base=AtlasImport.EnemyReference(1,"E",100,"lancer","man",null)
+        val ordinary=IntegratedAutoPlan.damage(ref,ce,listOf(base))!!.single()
+        val special=IntegratedAutoPlan.damage(ref,ce,listOf(base.copy(traits=listOf(2002))))!!.single()
+        assertTrue(special>=ordinary*1.49)
+    }
     @Test fun acceptsAtlasNumericAndNamedNpCards(){
         val a=OwnedAttacker("A",1,1,"1/1/1",null,0,null,List(3){null})
         for((id,card) in listOf(1 to NpCard.ARTS,2 to NpCard.BUSTER,3 to NpCard.QUICK)){

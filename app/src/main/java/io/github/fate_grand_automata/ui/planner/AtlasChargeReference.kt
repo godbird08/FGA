@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /** Explicitly chosen skill versions only. A read-only reference, not proof of owned upgrades. */
 data class ChargeEffect(val skill: Int, val skillId: Long, val target: String, val percent: Int)
-data class ChargeReference(val name: String, val effects: List<ChargeEffect>, val omitted: List<String>, val levels: List<Int>,val cooldowns:List<Int?> = List(3){null}) {
+data class ChargeReference(val name: String, val effects: List<ChargeEffect>, val omitted: List<String>, val levels: List<Int>,val cooldowns:List<Int?> = List(3){null},val usableSlots:Set<Int> = (1..3).toSet()) {
     val self: Int get() = effects.filter { it.target == "self" }.sumOf { it.percent }
     val party: Int get() = effects.filter { it.target == "ptAll" }.sumOf { it.percent }
     val target: Int? get() = effects.filter { it.target == "ptOne" }.let { if (it.size <= 1) it.sumOf { e -> e.percent } else null }
@@ -33,33 +33,44 @@ object AtlasChargeReference {
             }
             require(matches.size == 1) { "スキル $slot のIDが一致しません" }
             val skill = matches.single()
-            cooldowns+=skill.optJSONArray("coolDown")?.optInt(levels[slot-1]-1,-1)?.takeIf{it in 1..20}
-            val fs = skill.getJSONArray("functions")
-            require(fs.length() <= 200)
-            for (j in 0 until fs.length()) {
-                val f = fs.getJSONObject(j)
-                val type = f.getString("funcType")
-                if (type != "gainNp") {
-                    // The same skill may have an enemy-only charge-bar counterpart (not NP gauge).
-                    if (PlannerSkillSafety.isEnemyCharge(f)) continue
-                    if (type.contains("Np",true)) omitted += "S$slot: $type（未対応）"
-                    continue
-                }
-                val v = f.optJSONArray("svals")?.optJSONObject(levels[slot-1]-1)
-                val target = f.optString("funcTargetType")
-                val raw = v?.optInt("Value",-1) ?: -1
-                val extra = v?.keys()?.asSequence()?.toSet().orEmpty() - setOf("Value","Rate","Turn","Count")
-                val conditional = listOf("functvals","funcquestTvals","funcGroup","buffs").any { key ->
-                    f.has(key) && !f.isNull(key) && ((f.optJSONArray(key)?.length() ?: -1) != 0)
-                }
-                if (v == null || raw !in 0..10000 || raw % 100 != 0 ||
-                    v.optInt("Rate",-1) != 1000 || v.optInt("Turn",0) != 0 || v.optInt("Count",0) != 0 ||
-                    extra.isNotEmpty() || conditional || f.optString("funcTargetTeam") != "player" ||
-                    target !in setOf("self","ptAll","ptOne","ptOther")) {
-                    omitted += "S$slot: $type / $target（条件・対象・数値要確認）"
-                } else effects += ChargeEffect(slot,ids[slot-1],target,raw/100)
-            }
+            val result=inspectSkill(skill,slot,levels[slot-1])
+            effects+=result.effects
+            omitted+=result.omitted
+            cooldowns+=result.cooldown
         }
         return ChargeReference(name,effects.toList(),omitted.toList(),levels.toList(),cooldowns.toList())
+    }
+    data class SkillResult(val effects:List<ChargeEffect>,val omitted:List<String>,val cooldown:Int?)
+    fun inspectSkill(skill:JSONObject,slot:Int,level:Int):SkillResult{
+        require(slot in 1..3&&level in 1..10)
+        val effects=mutableListOf<ChargeEffect>()
+        val omitted=mutableListOf<String>()
+        val cooldown=skill.optJSONArray("coolDown")?.optInt(level-1,-1)?.takeIf{it in 1..20}
+        val fs = skill.getJSONArray("functions")
+        require(fs.length() <= 200)
+        for (j in 0 until fs.length()) {
+            val f = fs.getJSONObject(j)
+            val type = f.getString("funcType")
+            if (type != "gainNp") {
+                // The same skill may have an enemy-only charge-bar counterpart (not NP gauge).
+                if (PlannerSkillSafety.isEnemyCharge(f)) continue
+                if (type.contains("Np",true)) omitted += "S$slot: $type（未対応）"
+                continue
+            }
+            val v = f.optJSONArray("svals")?.optJSONObject(level-1)
+            val target = f.optString("funcTargetType")
+            val raw = v?.optInt("Value",-1) ?: -1
+            val extra = v?.keys()?.asSequence()?.toSet().orEmpty() - setOf("Value","Rate","Turn","Count")
+            val conditional = listOf("functvals","funcquestTvals","funcGroup","buffs").any { key ->
+                f.has(key) && !f.isNull(key) && ((f.optJSONArray(key)?.length() ?: -1) != 0)
+            }
+            if (v == null || raw !in 0..10000 || raw % 100 != 0 ||
+                v.optInt("Rate",-1) != 1000 || v.optInt("Turn",0) != 0 || v.optInt("Count",0) != 0 ||
+                extra.isNotEmpty() || conditional || f.optString("funcTargetTeam") != "player" ||
+                target !in setOf("self","ptAll","ptOne","ptOther")) {
+                omitted += "S$slot: $type / $target（条件・対象・数値要確認）"
+            } else effects += ChargeEffect(slot,skill.getLong("id"),target,raw/100)
+        }
+        return SkillResult(effects,omitted,cooldown)
     }
 }

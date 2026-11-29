@@ -7,14 +7,17 @@ data class BasicBuff(val slot:Int,val target:String,val type:String,val percent:
 /** Only simple positive timed effects. Conditional/card/trait-specific effects are not inferred. */
 object BasicBuffReference{
     private fun empty(x:JSONObject,key:String)=!x.has(key)||x.isNull(key)||x.optJSONArray(key)?.length()==0||x.optJSONObject(key)?.length()==0
-    fun inspect(a:OwnedAttacker,x:JSONObject):List<BasicBuff>{
+    fun inspect(a:OwnedAttacker,x:JSONObject,slots:Set<Int> = (1..3).toSet()):List<BasicBuff>{
         val skills=x.optJSONArray("skills")?:return emptyList()
-        val levels=runCatching{AtlasSkillImport.parseLevels(a.skills)}.getOrNull()?:return emptyList()
+        val levels=a.skills.split('/').map{it.toIntOrNull()?.takeIf{n->n in 1..10}};if(levels.size!=3)return emptyList()
         val out=mutableListOf<BasicBuff>()
         for(n in 1..3){
+            if(n !in slots)continue
+            val level=levels[n-1]?:continue
             val id=a.details.skillIds[n-1]
             val matches=(0 until skills.length()).map{skills.getJSONObject(it)}.filter{it.optInt("num")==n&&(id==null||it.optLong("id")==id)}.distinctBy{it.optLong("id")}
             val s=matches.singleOrNull()?:continue
+            if(runCatching{AtlasChargeReference.inspectSkill(s,n,level).omitted.isEmpty()}.getOrDefault(false)==false)continue
             val fs=s.optJSONArray("functions")?:continue
             val functions=(0 until fs.length()).map{fs.getJSONObject(it)}
             // Do not model skills with known resource loss, party changes or transformations.
@@ -28,7 +31,7 @@ object BasicBuffReference{
                 val buffs=f.optJSONArray("buffs")?:continue
                 if(buffs.length()!=1)continue
                 val type=PublicBuffReference.kind(buffs.getJSONObject(0))?:continue
-                val v=f.optJSONArray("svals")?.optJSONObject(levels[n-1]-1)?:continue
+                val v=f.optJSONArray("svals")?.optJSONObject(level-1)?:continue
                 if(v.keys().asSequence().any{it !in setOf("Rate","Value","Turn","Count")})continue
                 val raw=v.optInt("Value",-1);val turns=v.optInt("Turn",-1)
                 if(v.optInt("Rate",-1)!=1000||v.optInt("Count",0)!=-1||raw !in 1..1000||turns !in 1..6)continue

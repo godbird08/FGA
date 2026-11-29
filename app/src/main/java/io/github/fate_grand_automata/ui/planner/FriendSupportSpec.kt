@@ -11,7 +11,7 @@ data class FriendSupportSpec(val id:Long,val name:String,val levels:List<Int>,va
         require(x.optLong("id")==id&&x.optString("name")==name)
         val a=OwnedAttacker(name,1,1,levels.joinToString("/"),null,null,null,List(3){null},details=ServantDetails(id=id,skillIds=skillIds))
         val charge=IntegratedAutoPlan.chargeReference(a,x)
-        return CarrySupport("フレンド: "+name,0,charge,BasicBuffReference.inspect(a,x),this)
+        return CarrySupport("フレンド: "+name,0,charge,BasicBuffReference.inspect(a,x,charge.usableSlots),this)
     }
     companion object{
         fun decode(raw:String):FriendSupportSpec{

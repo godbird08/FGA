@@ -7,7 +7,7 @@ import org.json.JSONObject
  * The model intentionally omits buffs, refund, passive/conditional effects and gimmicks. */
 object IntegratedAutoPlan {
     data class Reference(val attacker:OwnedAttacker,val baseAtk:Int,val clazz:String,val attribute:String,
-        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val classData:ClassReference?=null,val refund:PublicNpRefund?=null,val singleTarget:Boolean=false)
+        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val classData:ClassReference?=null,val refund:PublicNpRefund?=null,val singleTarget:Boolean=false,val specialTrait:Int?=null,val specialMultiplier:Double=1.0)
     data class ClassReference(val attack:Map<String,Int>,val relation:Map<String,Map<String,Int>>){
         fun rate(c:String):Double?=attack[c]?.takeIf{it in 100..2000}?.div(1000.0)
         fun affinity(a:String,e:String):Double?=relation[a]?.get(e)?.takeIf{it in 0..5000}?.div(1000.0)
@@ -54,25 +54,29 @@ object IntegratedAutoPlan {
     }
     fun chargeReference(a:OwnedAttacker,x:JSONObject):ChargeReference{
         require(x.optString("name")==a.name){"名前不一致"}
-        val levels=AtlasSkillImport.parseLevels(a.skills)
+        val levels=a.skills.split('/').map{it.toIntOrNull()?.takeIf{n->n in 1..10}}
+        require(levels.size==3){"スキルLv形式不一致"}
         val skills=objects(x.getJSONArray("skills"))
-        val ids=(1..3).map{n->
+        val effects=mutableListOf<ChargeEffect>();val omitted=mutableListOf<String>()
+        val cooldowns=MutableList<Int?>(3){null};val usable=mutableSetOf<Int>()
+        for(n in 1..3){
+            val level=levels[n-1]
             val chosen=a.details.skillIds[n-1]
             val variants=skills.filter{it.optInt("num")==n&&(chosen==null||it.optLong("id")==chosen)}.distinctBy{it.getLong("id")}
-            require(variants.size==1){"S"+n+" 強化状態未確定"}
-            variants.single().getLong("id")
+            val skill=variants.singleOrNull()
+            if(level==null||skill==null){omitted+="S$n: Lv/強化状態未確定";continue}
+            val fs=objects(skill.getJSONArray("functions"))
+            val parsed=AtlasChargeReference.inspectSkill(skill,n,level)
+            val buffs=BasicBuffReference.inspect(a,x,setOf(n))
+            if(!PlannerSkillSafety.usable(fs)||parsed.omitted.isNotEmpty()||
+                (fs.any{it.optString("funcTargetType")=="ptOne"&&it.optString("funcTargetTeam")!="enemy"}&&
+                 parsed.effects.none{it.target=="ptOne"}&&buffs.none{it.target=="ptOne"})||
+                (parsed.effects.isNotEmpty()&&parsed.effects.none{it.target=="ptOne"}&&buffs.any{it.target=="ptOne"})){
+                omitted+="S$n: 未対応/対象選択あり（使用しない）";continue
+            }
+            effects+=parsed.effects;cooldowns[n-1]=parsed.cooldown;usable+=n
         }
-        val ref=AtlasChargeReference.inspect(x.toString(),levels,ids)
-        require(ref.canPlan){"条件付き・未対応NP効果"}
-        // Reject charge skills that also change positions or require an unrelated target.
-        val chargeSlots=ref.effects.filter{it.percent>0}.map{it.skill}.toSet()
-        for(n in chargeSlots){
-            val s=skills.first{it.getLong("id")==ids[n-1]&&it.optInt("num")==n}
-            val fs=objects(s.getJSONArray("functions"))
-            require(PlannerSkillSafety.usable(fs)){"NP付与スキルに未対応のデメリット・配置変化"}
-            require(fs.none{it.optString("funcTargetType")=="ptOne"}||ref.effects.any{it.skill==n&&it.target=="ptOne"}){"別対象の選択が必要"}
-        }
-        return ref
+        return ChargeReference(a.name,effects,omitted,levels.map{it?:1},cooldowns,usable)
     }
     fun reference(a:OwnedAttacker,x:JSONObject,classData:ClassReference?=null):Reference{
         require(x.optString("name")==a.name){"名前不一致"}
@@ -95,15 +99,19 @@ object IntegratedAutoPlan {
         val damaging=fs.filter{it.optString("funcType").startsWith("damageNp")}
         require(damaging.size==1){"通常攻撃宝具以外"}
         val f=damaging.single()
-        require(f.optString("funcType")=="damageNp"&&f.optString("funcTargetType") in setOf("enemyAll","enemy")&&f.optString("funcTargetTeam") in setOf("enemy","playerAndEnemy")){"通常攻撃宝具以外"}
+        require(f.optString("funcType") in setOf("damageNp","damageNpPierce","damageNpIndividual")&&f.optString("funcTargetType") in setOf("enemyAll","enemy")&&f.optString("funcTargetTeam") in setOf("enemy","playerAndEnemy")){"通常攻撃宝具以外"}
         val v=f.getJSONArray("svals").getJSONObject(a.np-1)
         require(v.optInt("Rate",-1)==1000&&v.optInt("Value",-1)>0){"倍率不明"}
-        require(v.keys().asSequence().toSet().all{it in setOf("Rate","Value","Turn","Count")}){"特殊宝具倍率"}
+        val traitNp=f.optString("funcType")=="damageNpIndividual"
+        val fields=setOf("Rate","Value","Turn","Count")+(if(traitNp)setOf("Target","Correction")else emptySet())
+        require(v.keys().asSequence().toSet().all{it in fields}){"特殊宝具倍率"}
+        val trait=if(traitNp)v.optInt("Target",-1).also{require(it>0){"特攻対象不明"}}else null
+        val special=if(traitNp)v.optInt("Correction",-1).also{require(it in 1000..5000){"特攻倍率不明"}}/1000.0 else 1.0
         require(listOf("functvals","funcquestTvals","funcGroup").none{(f.optJSONArray(it)?.length()?:0)>0}){"条件付き宝具"}
         require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition")}){"退場・交代宝具"}
         val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else if(it==10)20 else 9+it}
-        return Reference(a.copy(self=ref.self,party=ref.party,target=ref.planTarget,other=ref.other,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
-            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x),classData,PublicNpRefund.from(np,card,a.np),f.optString("funcTargetType")=="enemy")
+        return Reference(a.copy(self=ref.self.coerceAtMost(100),party=ref.party.coerceAtMost(100),target=ref.planTarget.coerceAtMost(100),other=ref.other.coerceAtMost(100),append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
+            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x,ref.usableSlots),classData,PublicNpRefund.from(np,card,a.np),f.optString("funcTargetType")=="enemy",trait,special)
     }
     fun damage(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):List<Int>?{
         // Single-target NPs can only be used without an explicit enemy target when exactly one enemy exists.
@@ -113,7 +121,7 @@ object IntegratedAutoPlan {
             val enemy=e.clazz?:return null
             val aff=(if(r.classData!=null)r.classData.affinity(r.clazz,enemy) else affinity(r.clazz,enemy))?:return null
             val attr=attribute(r.attribute,e.attribute?:return null)?:return null
-            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,ce.publicEffects?.card(r.card)?:0.0,ce.publicEffects?.attack?:0.0,0.0,ce.publicEffects?.npDamage?:0.0,0.0,0.0,1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            NpDamage.calculate(DamageInput(r.baseAtk+(ce.details.atk?:0),r.multiplier,r.card,classAtk,aff,attr,ce.publicEffects?.card(r.card)?:0.0,ce.publicEffects?.attack?:0.0,0.0,ce.publicEffects?.npDamage?:0.0,0.0,0.0,if(r.specialTrait!=null&&e.traits?.contains(r.specialTrait)==true)r.specialMultiplier else 1.0,0,e.hp)).low.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
     }
     fun margin(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):Long? =
@@ -148,13 +156,14 @@ object IntegratedAutoPlan {
             val r=runCatching{reference(a,requireNotNull(x){"公開名/ID未一致"},catalog.classData)}.getOrElse{
                 notes+=a.name+"："+it.message.orEmpty();null
             }
+            r?.charge?.omitted?.takeIf{it.isNotEmpty()}?.let{notes+=a.name+"："+it.joinToString(" / ")}
             r?.let{v->allMembers.singleOrNull{it.name==a.name}?.let{v.copy(attacker=v.attacker.copy(details=v.attacker.details.copy(cost=it.cost)))}}
         }
         if(references.isEmpty()||allCe.isEmpty())return Result(emptyList(),0,false,notes+listOf("計算対応の攻撃役・礼装が不足"))
         val support=owned.mapNotNull{a->
             val x=exact(catalog.servants,a.name,a.details.id)?:return@mapNotNull null
             val m=allMembers.singleOrNull{it.name==a.name}?:return@mapNotNull null
-            runCatching{CarrySupport(a.name,m.cost,chargeReference(a,x),BasicBuffReference.inspect(a,x))}.getOrNull()
+            runCatching{val ref=chargeReference(a,x);CarrySupport(a.name,m.cost,ref,BasicBuffReference.inspect(a,x,ref.usableSlots))}.getOrNull()
         }
         val borrowed=friends.take(10).mapNotNull{f->
             runCatching{f.asSupport(requireNotNull(exact(catalog.servants,f.name,f.id)))}.getOrElse{notes+="フレンド "+f.name+"："+it.message.orEmpty();null}
