@@ -8,8 +8,17 @@ object EnemyReferenceText {
     fun encode(enemies:List<AtlasImport.EnemyReference>):String = JSONArray().apply {
         enemies.forEach{e->put(JSONObject().put("wave",e.wave).put("name",e.name).put("hp",e.hp)
             .put("class",e.clazz?:JSONObject.NULL).put("attribute",e.attribute?:JSONObject.NULL)
-            .put("traits",e.traits?.let{JSONArray(it)}?:JSONObject.NULL))}
+            .put("traits",e.traits?.let{JSONArray(it)}?:JSONObject.NULL).put("npRate",e.npRate?:JSONObject.NULL))}
     }.toString()
+    fun decode(raw:String):List<AtlasImport.EnemyReference>{
+        val a=JSONArray(raw);require(a.length()<=18)
+        fun field(x:JSONObject,k:String)=x.optString(k).takeUnless{it.isBlank()||it=="null"}
+        return List(a.length()){i->val x=a.getJSONObject(i)
+            val traits=x.optJSONArray("traits")?.let{v->List(v.length()){v.getInt(it)}}
+            val rate=x.optDouble("npRate",Double.NaN).takeIf{it.isFinite()&&it in 0.0..5.0}
+            AtlasImport.EnemyReference(x.getInt("wave"),x.getString("name"),x.getInt("hp"),field(x,"class"),field(x,"attribute"),traits,rate)
+        }
+    }
 }
 data class RefundEnemy(val hits:Int,val overkillHits:Int,val rate:Double) {
     init {require(hits in 1..50 && overkillHits in 0..hits && rate.isFinite() && rate in 0.0..5.0)}

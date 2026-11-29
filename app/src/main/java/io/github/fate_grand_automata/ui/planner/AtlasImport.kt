@@ -8,7 +8,7 @@ object AtlasImport {
     const val EQUIPMENT = "https://api.atlasacademy.io/export/JP/basic_equip.json"
     const val QUEST_PREFIX = "https://api.atlasacademy.io/nice/JP/quest/"
     data class Entry(val id: Long, val number: Int, val name: String, val category: String, val rarity: Int, val maxAtk: Int?)
-    data class EnemyReference(val wave:Int,val name:String,val hp:Int,val clazz:String?,val attribute:String?,val traits:List<Int>?)
+    data class EnemyReference(val wave:Int,val name:String,val hp:Int,val clazz:String?,val attribute:String?,val traits:List<Int>?,val npRate:Double?=null)
     data class QuestPreview(val text: String, val warnings: List<String>,val enemies:List<EnemyReference> = emptyList())
     fun catalog(text: String, equipment: Boolean): List<Entry> {
         require(text.length <= 12_000_000)

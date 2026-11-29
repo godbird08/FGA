@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
-import org.json.JSONArray
 
 @Composable
 fun IntegratedAutoPlanPage(onDismiss:()->Unit){
@@ -41,8 +40,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
                             val r=PlannerText.roster(source.getString("roster","").orEmpty())
                             val e=PlannerText.ce(source.getString("ce","").orEmpty())
                             val q=PlannerText.quest(source.getString("quest","").orEmpty())
-                            val raw=JSONArray(source.getString("enemy_reference","[]"))
-                            val enemies=List(raw.length()){i->val x=raw.getJSONObject(i);AtlasImport.EnemyReference(x.getInt("wave"),x.getString("name"),x.getInt("hp"),x.optString("class").takeUnless{it=="null"||it.isBlank()},x.optString("attribute").takeUnless{it=="null"||it.isBlank()},null)}
+                            val enemies=EnemyReferenceText.decode(source.getString("enemy_reference","[]").orEmpty())
                             val catalog=context.assets.open("planner_reference.json").bufferedReader().use{IntegratedAutoPlan.catalog(it.readText())}
                             val members=runCatching{BondPlanning.members(prefs.getString("members","").orEmpty())}.getOrDefault(emptyList())
                             val equips=runCatching{BondPlanning.equipment(prefs.getString("ce","").orEmpty(),e)}.getOrDefault(emptyList())
@@ -76,7 +74,7 @@ fun IntegratedAutoPlanPage(onDismiss:()->Unit){
                 r.notes.take(25).forEach{Text(it)}
             }
             Text(message)
-            Text("強化状態が未確定の騎・単体宝具などは除外。礼装の初期NP・ATK・一部の攻撃力/宝具威力を公開参照から試算。連射は即時NP付与・一部時限バフ、回収0%。未対応の礼装効果、通常カード、カード色バフ、交代、退場、ギミックは別途確認。表示は実戦成功保証ではありません。")
+            Text("強化状態が未確定の騎・単体宝具などは除外。礼装の初期NP・ATK・一部の攻撃力/宝具威力を公開参照から試算。連射は即時NP付与・時限バフ・公開敵補正がある場合の非オーバーキル回収を試算。未対応の礼装効果、通常カード、交代、退場、ギミックは別途確認。表示は実戦成功保証ではありません。")
         }
     },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("戻る")}})
 }

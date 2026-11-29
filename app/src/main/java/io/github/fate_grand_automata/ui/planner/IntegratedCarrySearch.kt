@@ -4,7 +4,7 @@ data class CarrySupport(val name:String,val cost:Int,val charge:ChargeReference,
 data class CarryCharge(val label:String,val percent:Int,val actor:String?=null,val slot:Int?=null,val target:String?=null){
     init{require(label.isNotBlank()&&percent in 0..300)}
 }
-data class CarryTurn(val wave:Int,val charges:List<CarryCharge>,val np:Int)
+data class CarryTurn(val wave:Int,val charges:List<CarryCharge>,val np:Int,val refund:Int=0)
 data class CarrySequence(val turns:List<CarryTurn>,val margin:Long)
 /** One attacker; each charge skill used at most once, no refund, no cards, no enemy actions.
  * Damage may take several turns; all enemy HPs are tracked. Pure planning, not game input. */
@@ -55,7 +55,7 @@ object IntegratedCarrySearch{
         val value=applicable.sumOf{it.percent}
         if(value==0)null else CarryCharge(s.name+" S"+slot+(if(effects.any{it.target=="ptOne"})" → "+carry else ""),value,s.name,slot,if(effects.any{it.target=="ptOne"})carry else null)
     }
-    private data class Attempt(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val damage:List<List<Int>>,val skills:List<TimedCarrySkill>,val rank:Double,val card:NpCard)
+    private data class Attempt(val a:OwnedAttacker,val ce:OwnedCe,val x:CarrySupport,val y:CarrySupport,val cost:Int,val damage:List<List<Int>>,val skills:List<TimedCarrySkill>,val rank:Double,val card:NpCard,val refund:PublicNpRefund?,val rates:List<List<Double?>>)
     private fun timed(s:CarrySupport,carry:String):List<TimedCarrySkill> = (1..3).mapNotNull{n->
         val effects=s.charge.effects.filter{it.skill==n};val buffs=s.buffs.filter{it.slot==n}
         fun applies(target:String)=target in setOf("ptOne","ptAll")||(target=="self"&&s.name==carry)||(target=="ptOther"&&s.name!=carry)
@@ -73,6 +73,8 @@ object IntegratedCarrySearch{
         var examined=0;var limited=selected.size<refs.size||ce.size<ces.size
         for(r in selected){
             val a=r.attacker
+            val rates=(1..3).map{w->enemies.filter{it.wave==w}.map{it.npRate}}
+            val refund=r.refund?.takeIf{it.card!=NpCard.BUSTER&&it.rateHundredths>0&&rates.flatten().any{v->v!=null&&v>0}}
             val own=CarrySupport(a.name,a.details.cost!!,r.charge,r.buffs)
             val others=supports.filter{it.name!=a.name&&timed(it,a.name).isNotEmpty()}
                 .sortedWith(compareByDescending<CarrySupport>{charges(it,a.name).sumOf{c->c.percent}}.thenBy{it.cost})
@@ -92,9 +94,9 @@ object IntegratedCarrySearch{
                     if(sequence!=null)fronts+=Front(a,c,x,y,front,sequence)
                     if(sequence==null||sequence.turns.size>3){
                         val sk=timed(own,a.name)+timed(x,a.name)+timed(y,a.name)
-                        if(sk.any{it.buffs.isNotEmpty()}&&sk.sumOf{it.charge}+c.initial+(a.append?:0)>=300){
+                        if((sk.any{it.buffs.isNotEmpty()}&&sk.sumOf{it.charge}+c.initial+(a.append?:0)>=300)||refund!=null){
                             val rank=damage.indices.minOf{w->damage[w].zip(q.hp[w]).minOf{(d,h)->d.toDouble()/h}}*(1+sk.flatMap{it.buffs}.sumOf{it.percent}/100)
-                            attempts+=Attempt(a,c,x,y,front,damage,sk,rank,r.card)
+                            attempts+=Attempt(a,c,x,y,front,damage,sk,rank,r.card,refund,rates)
                         }
                     }
                 }
@@ -105,7 +107,7 @@ object IntegratedCarrySearch{
         val tryBuff=(first+rankedAttempts.filter{it !in first}).take(24)
         if(tryBuff.size<attempts.size)limited=true
         for(a in tryBuff){
-            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills,baseAtkBuff=a.ce.publicEffects?.attack?:0.0,baseNpBuff=a.ce.publicEffects?.npDamage?:0.0,card=a.card,baseCardBuff=a.ce.publicEffects?.card(a.card)?:0.0)
+            val r=TimedCarryPlanner.search(q,a.damage,a.ce.initial+(a.a.append?:0),a.skills,baseAtkBuff=a.ce.publicEffects?.attack?:0.0,baseNpBuff=a.ce.publicEffects?.npDamage?:0.0,card=a.card,baseCardBuff=a.ce.publicEffects?.card(a.card)?:0.0,refund=a.refund,enemyRates=a.rates,baseGainBuff=a.ce.publicEffects?.npGain?:0.0)
             limited=limited||r.limited
             r.sequence?.let{fronts+=Front(a.a,a.ce,a.x,a.y,a.cost,it,true)}
         }
@@ -121,12 +123,12 @@ object IntegratedCarrySearch{
                     val lineup=listOf(SlotMember(a.name,c.name),SlotMember(x.name,e.getOrNull(0)?.name.orEmpty()),SlotMember(y.name,e.getOrNull(1)?.name.orEmpty()))+
                         rear.members.mapIndexed{i,m->SlotMember(m.name,e.getOrNull(i+2)?.name.orEmpty())}+SlotMember("フレンド（後衛）","要確認",true)
                     val steps=sequence.turns.flatMapIndexed{i,turn->turn.charges.map{"T"+(i+1)+" W"+turn.wave+" "+it.label+(if(it.percent>0)"（NP+"+it.percent+"%）" else "")}+
-                        ("T"+(i+1)+" W"+turn.wave+" "+a.name+" 宝具（計算NP "+turn.np+"%）")}
+                        ("T"+(i+1)+" W"+turn.wave+" "+a.name+" 宝具（計算NP "+turn.np+"% / 回収 "+turn.refund+"%）")}
                     val command=runCatching{PlannedCommand.encode(sequence.turns.map{turn->
                         PlannedTurn(turn.wave,turn.charges.map{charge->PlannedSkill(lineup.take(3).indexOfFirst{it.name==charge.actor},requireNotNull(charge.slot),charge.target?.let{target->lineup.take(3).indexOfFirst{it.name==target}})},0)
                     })}.getOrDefault("")
                     val plan=SlotPlan(q.name,lineup,3,front+rear.cost,event,rear.eventDrop+(drops[c.name]?:0),e.drop(2).sumOf{it.bonus},emptyList(),System.currentTimeMillis(),steps,
-                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。回収0%、CT再使用・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
+                        if(timed)"攻撃役1騎＋支援2騎 / 通常攻撃力・宝具威力・カード性能バフの持続を試算。公開敵補正がある場合は非オーバーキルNP回収も試算。CT再使用・敵行動・条件付き効果未考慮。" else "攻撃役1騎＋支援2騎 / 即時NPのみ、回収0%、CT再使用なし、敵行動・バフ未考慮の試算。",command)
                     out+=IntegratedAutoPlan.Candidate(plan,sequence.margin,sequence.turns.size,rear.bonus)
                     out.sortWith(compareBy<IntegratedAutoPlan.Candidate>{it.turns}.thenByDescending{it.plan.drop}.thenByDescending{it.bonus}.thenBy{it.plan.steps.size})
                     if(out.size>5)out.removeAt(out.lastIndex)

@@ -7,7 +7,7 @@ import org.json.JSONObject
  * The model intentionally omits buffs, refund, passive/conditional effects and gimmicks. */
 object IntegratedAutoPlan {
     data class Reference(val attacker:OwnedAttacker,val baseAtk:Int,val clazz:String,val attribute:String,
-        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val classData:ClassReference?=null)
+        val card:NpCard,val multiplier:Double,val charge:ChargeReference,val buffs:List<BasicBuff> = emptyList(),val classData:ClassReference?=null,val refund:PublicNpRefund?=null)
     data class ClassReference(val attack:Map<String,Int>,val relation:Map<String,Map<String,Int>>){
         fun rate(c:String):Double?=attack[c]?.takeIf{it in 100..2000}?.div(1000.0)
         fun affinity(a:String,e:String):Double?=relation[a]?.get(e)?.takeIf{it in 0..5000}?.div(1000.0)
@@ -103,7 +103,7 @@ object IntegratedAutoPlan {
         require(fs.none{it.optString("funcType") in setOf("withdraw","replaceMember","transformServant","changeServant","movePosition","moveToLastSubmember","swapFieldPosition")}){"退場・交代宝具"}
         val append=a.append?:a.details.appendLevels.getOrNull(1)?.let{if(it==0)0 else if(it==10)20 else 9+it}
         return Reference(a.copy(self=ref.self,party=ref.party,target=ref.planTarget,other=ref.other,append=append?:0,lowerDamage=List(3){null},details=a.details.copy(cost=a.details.cost?:cost(x))),
-            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x),classData)
+            atk+(a.details.fouAtk?:0),clazz,attr,card,v.getInt("Value")/10.0,ref,BasicBuffReference.inspect(a,x),classData,PublicNpRefund.from(np,card,a.np))
     }
     fun damage(r:Reference,ce:OwnedCe,enemies:List<AtlasImport.EnemyReference>):List<Int>?{
         val classAtk=if(r.classData!=null)r.classData.rate(r.clazz)?:return null else when(r.clazz){"archer"->0.95;"lancer"->1.05;"caster","assassin"->0.9;"berserker"->1.1;else->1.0}
