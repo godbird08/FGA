@@ -129,3 +129,10 @@ Galaxy S25: 既存設定を保持した更新インストール、FGOとFGAの�
 - 公開魔術礼装一覧をAPK同梱し、所持礼装・Lv指定で確定NP/バフを連射探索へ追加。戦闘エディターの魔術礼装スキル記号に変換し、必要な礼装をPARTY照合項目へ保存。オーダーチェンジ・CT短縮は未対応。公開魔術協会制服20%と戦闘服Lv1全体攻撃20%の回帰テストを追加。
 
 - 攻撃役2騎＋支援1騎の固定前衛を追加。各騎のNP残量、対象指定、ターンバフ、自然CT、敵別回収を追跡する有界ビーム探索で3〜6Tを試算。戦闘エディターへ実際の攻撃役・スキル対象を反映。候補上限あり、全組合せ最適を保証しない。通常カード・交代・敵行動は未対応。
+
+## Galaxy S25：別アプリ利用中の周回継続の実現性（調査・実機未確認）
+- 64ce5fc の preview 46262804158 / live API 46262804195 は成功。以下は周回ランナーの実装変更ではなく、追加調査・受入条件。
+- 現行 TapperService は FGO 以外のウィンドウ変更時に foregroundFgo=false、MediaProjectionScreenshotService は描画フレームに依存する。通常のホーム移動・全面非表示・画面ロック中に FGO 自体の戦闘を継続させる保証はできない。FGS を残すだけでは解決しない。
+- Galaxy 標準分割画面・ポップアップ表示を優先検証。Android 10+ の multi-resume と Android 14+ のユーザー同意によるアプリ単体画面共有、領域リサイズ/可視性通知を活用できるか調べる。ただし FGO 自体のフォーカス喪失時の挙動、Samsung の実機制約、入力競合は未確認。dispatchGesture はユーザーの進行中ジェスチャも取り消す仕様。現行の非FGO誤操作防止を解除しない。
+- 段階1：FGA停止状態で分割/ポップアップ時の FGO 宝具演出進行、非フォーカス時の描画継続を目視確認。段階2：ゲーム単体の画面取得、領域変動・非表示検出、読み取り専用の診断を検証。段階3：利用規約とAndroid制約の範囲で、安全性を確認できた機能のみ検討。別アプリ操作・課金画面・ロック時にゲーム外タップを出さない。PayPay用の完全停止を維持。FGOの改造、制限回避、非公開API/権限昇格は対象外。
+- 公式資料：https://developer.android.com/develop/ui/views/layout/support-multi-window-mode / https://developer.android.com/media/grow/media-projection / https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.html / https://www.samsung.com/jp/support/mobile-devices/how-do-i-use-the-galaxy-multi-window/ / https://www.fate-go.jp/info/userpolicy/index.html
