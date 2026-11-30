@@ -136,3 +136,10 @@ Galaxy S25: 既存設定を保持した更新インストール、FGOとFGAの�
 - Galaxy 標準分割画面・ポップアップ表示を優先検証。Android 10+ の multi-resume と Android 14+ のユーザー同意によるアプリ単体画面共有、領域リサイズ/可視性通知を活用できるか調べる。ただし FGO 自体のフォーカス喪失時の挙動、Samsung の実機制約、入力競合は未確認。dispatchGesture はユーザーの進行中ジェスチャも取り消す仕様。現行の非FGO誤操作防止を解除しない。
 - 段階1：FGA停止状態で分割/ポップアップ時の FGO 宝具演出進行、非フォーカス時の描画継続を目視確認。段階2：ゲーム単体の画面取得、領域変動・非表示検出、読み取り専用の診断を検証。段階3：利用規約とAndroid制約の範囲で、安全性を確認できた機能のみ検討。別アプリ操作・課金画面・ロック時にゲーム外タップを出さない。PayPay用の完全停止を維持。FGOの改造、制限回避、非公開API/権限昇格は対象外。
 - 公式資料：https://developer.android.com/develop/ui/views/layout/support-multi-window-mode / https://developer.android.com/media/grow/media-projection / https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.html / https://www.samsung.com/jp/support/mobile-devices/how-do-i-use-the-galaxy-multi-window/ / https://www.fate-go.jp/info/userpolicy/index.html
+
+## 完全非表示周回を優先（ユーザー追加要件 2026-11-30 JST）
+- 受入条件を変更：Galaxy S25単体、追加費用なし、PC常時起動なし、分割画面・ポップアップ不要。通常画面で他アプリを全画面使用しながら FGO の戦闘が進行すること。マルチウィンドウは代替であり、この要件の完成扱いにしない。
+- 独立仮想ディスプレイが本命だが、AOSPのActivity launch policyでは一般アプリが作った仮想画面への他アプリ起動に制約がある。MediaProjectionの仮想画面は画面共有用であり、FGOの独立起動/描画を保証しない。公式判定API ActivityManager.isActivityStartAllowedOnDisplay で確認可能。
+- Android Computer ControlはOEMプリロードの許可済みアシスタント向けにバックグラウンドの安全な仮想画面を提供。端末機能、エージェント/対象アプリの許可リスト、ユーザー同意、ACCESS_COMPUTER_CONTROL権限が必要。現FGAに権限がある根拠はない。機能を使えると仮定しない。 https://developer.android.com/ai/computer-control / https://developer.android.com/reference/kotlin/android/companion/virtual/VirtualDeviceManager / https://source.android.com/docs/core/display/multi_display/activity-launch
+- 別Android仮想環境（フルOS）の可能性は残るが、Galaxy実機・ゲーム互換性・背景での描画継続・入力分離・無料運用は未確認。AVFのMicrodroidはそのまま一般Androidゲームを実行する環境ではない。DeXは外部画面が必要で今回の端末単体条件から除外。ADB常時接続や権限制限の回避、FGO改変は採用しない。
+- 次の検証は公開APIのみの読み取り専用機能/権限診断（アプリ起動許可の照会、仮想画面対応の有無）から開始し、ゲーム以外へのジェスチャ禁止を維持。現状は設計調査のみ、動作未確認。自動編成開発とは独立した要件として扱う。
