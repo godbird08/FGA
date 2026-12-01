@@ -36,6 +36,7 @@ class SupportSelectionTest {
         alsoCheckAll: Boolean = false,
         supportClass: SupportClass = SupportClass.None,
         needToRetry: Boolean = false,
+        priorityProvider: ((FakeSupportScreen) -> SupportSelectionResult)? = null,
     ): Boolean {
         val screen = FakeSupportScreen()
         val supportPrefs = mockk<ISupportPreferences>()
@@ -59,7 +60,7 @@ class SupportSelectionTest {
         }
 
         setup(screen)
-        return loop.select(provider).also {
+        return loop.select(provider, priorityProvider?.let { p -> FakeSupportSelectionProvider { p(screen) } }).also {
             verify(screen)
         }
     }
@@ -80,6 +81,49 @@ class SupportSelectionTest {
                 supportProvider = { SupportSelectionResult.Refresh }
             )
         )
+    }
+
+    @Test
+    fun `MLB on later row wins before non MLB`() {
+        assertTrue(testSupportSelection(
+            setup = { it.state = FakeSupportScreen.State.SomeSupports },
+            verify = {
+                assertThat(it.scrollOffset).isEqualTo(2)
+                assertThat(it.refreshCount).isEqualTo(0)
+            },
+            supportProvider = { error("Relaxed pass must not run") },
+            priorityProvider = {
+                if (it.scrollOffset == 2) SupportSelectionResult.Done else SupportSelectionResult.ScrollDown
+            }
+        ))
+    }
+
+    @Test
+    fun `non MLB accepted from same list before refresh`() {
+        assertTrue(testSupportSelection(
+            setup = { it.state = FakeSupportScreen.State.SomeSupports },
+            verify = {
+                assertThat(it.scrollOffset).isEqualTo(0)
+                assertThat(it.refreshCount).isEqualTo(0)
+            },
+            supportProvider = { SupportSelectionResult.Done },
+            priorityProvider = {
+                if (it.scrollOffset == 2) SupportSelectionResult.EarlyRefresh else SupportSelectionResult.ScrollDown
+            }
+        ))
+    }
+
+    @Test
+    fun `no matching CE respects refresh limit in both passes`() {
+        assertFalse(testSupportSelection(
+            setup = {
+                it.state = FakeSupportScreen.State.SomeSupports
+                it.onRefresh = { s -> s.state = FakeSupportScreen.State.SomeSupports }
+            },
+            verify = { assertThat(it.refreshCount).isEqualTo(3) },
+            supportProvider = { SupportSelectionResult.EarlyRefresh },
+            priorityProvider = { SupportSelectionResult.EarlyRefresh }
+        ))
     }
 
     @Test

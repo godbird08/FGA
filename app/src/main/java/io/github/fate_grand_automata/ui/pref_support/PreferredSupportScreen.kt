@@ -75,6 +75,7 @@ private fun PreferredSupport(
     val prefServants by config.preferredServants.remember()
     val prefCEs by config.preferredCEs.remember()
     val grandServant by config.grandServant.remember()
+    val strictMlb by config.mlb.remember()
 
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -173,6 +174,12 @@ private fun PreferredSupport(
                     if (prefCEs.isNotEmpty()) {
                         config.mlb.SwitchPreference(
                             title = stringResource(R.string.p_battle_config_support_mlb)
+                        )
+
+                        config.preferMlb.SwitchPreference(
+                            title = stringResource(R.string.p_battle_config_support_prefer_mlb),
+                            summary = stringResource(R.string.p_battle_config_support_prefer_mlb_summary),
+                            enabled = !strictMlb
                         )
 
                         AnimatedVisibility(grandServant) {

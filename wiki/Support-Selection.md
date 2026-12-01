@@ -60,7 +60,9 @@ Select one or more CEs in **Preferred CEs**. **Max-limit broken** only accepts M
 
 ![CE Settings](img/support-selection/ce-settings.png)
 
-For event CEs, using the in-game CE filter is easier than creating CE images.
+**Prefer max-limit broken** searches the configured list/class(es) for matching MLB CEs first. If none is found within the swipe limit, it searches the same list for the same selected CEs regardless of limit break before refreshing. Servant, friend, and Grand filters still apply. The strict Max-limit broken setting overrides this option.
+
+For event CEs, add the current event CE images using Support Image Maker and select those CEs. The in-game MLB-only filter must be off to allow non-MLB fallback.
 
 ### Friends
 

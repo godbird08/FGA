@@ -648,4 +648,6 @@
     <string name="update_download_success">"ダウンロード成功。5秒後に再起動します。"</string>
     <string name="wait_ap_regen_toast_message">"AP回復を待っています。 %d 分後に再確認します。"</string>
     <string name="withdraw_disabled">"すべてのサーヴァントが撃破され、動作停止しました。"</string>
+    <string name="p_battle_config_support_prefer_mlb">最大限界突破を優先</string>
+    <string name="p_battle_config_support_prefer_mlb_summary">指定礼装の凸を優先し、見つからなければ同じ一覧から未凸も選択します。</string>
 </resources>

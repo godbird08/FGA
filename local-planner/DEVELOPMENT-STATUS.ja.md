@@ -143,3 +143,8 @@ Galaxy S25: 既存設定を保持した更新インストール、FGOとFGAの�
 - Android Computer ControlはOEMプリロードの許可済みアシスタント向けにバックグラウンドの安全な仮想画面を提供。端末機能、エージェント/対象アプリの許可リスト、ユーザー同意、ACCESS_COMPUTER_CONTROL権限が必要。現FGAに権限がある根拠はない。機能を使えると仮定しない。 https://developer.android.com/ai/computer-control / https://developer.android.com/reference/kotlin/android/companion/virtual/VirtualDeviceManager / https://source.android.com/docs/core/display/multi_display/activity-launch
 - 別Android仮想環境（フルOS）の可能性は残るが、Galaxy実機・ゲーム互換性・背景での描画継続・入力分離・無料運用は未確認。AVFのMicrodroidはそのまま一般Androidゲームを実行する環境ではない。DeXは外部画面が必要で今回の端末単体条件から除外。ADB常時接続や権限制限の回避、FGO改変は採用しない。
 - 次の検証は公開APIのみの読み取り専用機能/権限診断（アプリ起動許可の照会、仮想画面対応の有無）から開始し、ゲーム以外へのジェスチャ禁止を維持。現状は設計調査のみ、動作未確認。自動編成開発とは独立した要件として扱う。
+
+## サポート礼装の凸優先・未凸フォールバック（2026-12-01 JST）
+- 戦闘設定の希望サポートに「最大限界突破を優先」を追加。選択した礼装（イベント礼装も画像登録可）の凸を先に検索し、設定されたスクロール範囲・クラス/ALLに見つからなければ同じ一覧の先頭から未凸含む検索を行う。サーヴァント・フレンド・グランド条件を維持。厳格な凸のみ設定が優先。既存設定の既定値はオフ。
+- どちらにも該当なしの場合のみ更新し、EarlyRefreshも最大更新数を守る。画像未登録のイベント礼装を自動認識する機能ではない。ゲーム内の凸限定フィルタは解除して使用。
+- スクリプト単体テストに後方の凸優先・同一一覧の未凸選択・更新上限を追加。CI/実機確認は別途記録。

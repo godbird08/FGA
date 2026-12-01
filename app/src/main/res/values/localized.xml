@@ -628,4 +628,6 @@ If your FGO version isn't recognized or runs inside an app cloner, select your s
     <string name="ce_name_sword_saints_of_wandering">Sword Saints of Wandering</string>
     <string name="ce_name_the_chaldean">The Chaldean</string>
     <string name="ce_name_wings_of_manuscript">Wings of Manuscript</string>
+    <string name="p_battle_config_support_prefer_mlb">Prefer max-limit broken</string>
+    <string name="p_battle_config_support_prefer_mlb_summary">Search for selected MLB CEs first, then accept the same selected CEs without MLB before refreshing.</string>
 </resources>
