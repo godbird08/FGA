@@ -10,6 +10,7 @@ class SupportPrefsCore(
     val friendNames = maker.stringSet("support_friend_names_list")
     val preferredServants = maker.stringSet("support_pref_servant_list")
     val mlb = maker.bool("support_pref_ce_mlb")
+    val preferMlb = maker.bool("support_pref_ce_prefer_mlb")
     val preferredCEs = maker.stringSet("support_pref_ce_list")
     val friendsOnly = maker.bool("support_friends_only")
 

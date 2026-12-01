@@ -13,7 +13,8 @@ class SupportSelectionLoop @Inject constructor(
     private val refresher: SupportScreenRefresher,
     private val supportClassPicker: SupportClassPicker
 ) {
-    fun select(provider: SupportSelectionProvider): Boolean {
+    fun select(provider: SupportSelectionProvider, priorityProvider: SupportSelectionProvider? = null): Boolean {
+        var priorityPass = priorityProvider != null
         var numberOfSwipes = 0
         var numberOfUpdates = 0
         var onAllList = false
@@ -28,7 +29,7 @@ class SupportSelectionLoop @Inject constructor(
             result = if (
                 (result == null || result == SupportSelectionResult.Refresh)
                 && screen.noSupportsPresent()
-            ) SupportSelectionResult.Refresh else provider.select()
+            ) SupportSelectionResult.Refresh else (if (priorityPass) checkNotNull(priorityProvider) else provider).select()
 
             when {
                 result is SupportSelectionResult.Done -> return true
@@ -48,11 +49,22 @@ class SupportSelectionLoop @Inject constructor(
                     numberOfSwipes = 0
                     result = null
                 }
-                // Refresh support list if not exceeded max refreshes
-                // or if Early Refresh due to lack of scrollbar
-                result is SupportSelectionResult.EarlyRefresh || numberOfUpdates < commonSupportPrefs.maxUpdates -> {
+                // Search the same list again before refreshing.
+                priorityPass -> {
+                    priorityPass = false
+                    supportClassPicker.selectSupportClass()
+                    screen.scrollToTop()
+                    screen.delay(0.3.seconds)
+                    onAllList = false
+                    numberOfSwipes = 0
+                    result = null
+                }
+                // Every no-match result respects the refresh budget.
+                numberOfUpdates < commonSupportPrefs.maxUpdates -> {
                     refresher.refreshSupportList()
                     onAllList = false
+                    priorityPass = priorityProvider != null
+                    result = null
 
                     ++numberOfUpdates
                     numberOfSwipes = 0

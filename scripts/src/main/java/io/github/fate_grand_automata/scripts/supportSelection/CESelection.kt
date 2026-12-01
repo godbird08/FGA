@@ -31,7 +31,7 @@ class CESelection @Inject constructor(
     private val requireBothNormalAndRewardMatch
         get() = supportPrefs.grandServant && supportPrefs.requireBothNormalAndRewardMatch
 
-    fun check(ces: List<String>, bounds: SupportBounds): Boolean {
+    fun check(ces: List<String>, bounds: SupportBounds, requireMlb: Boolean = supportPrefs.mlb): Boolean {
         // TODO: Only check the lower part (excluding Servant)
         val searchRegion = bounds.region.clip(locations.support.listRegion)
         val grandSearchRegion = bounds.region.clip(locations.support.grandCeListRegion)
@@ -48,7 +48,7 @@ class CESelection @Inject constructor(
                     grandSearchRegion.find(it)
                 }
                 .filter {
-                    !supportPrefs.mlb || isGrandLimitBroken(it.region)
+                    !requireMlb || isGrandLimitBroken(it.region)
                 }
 
             val grandCeRegion1 = locations.support.grandCeRegion1.copy(y = searchRegion.y + locations.support.grandCeRegion1.y)
@@ -81,7 +81,7 @@ class CESelection @Inject constructor(
                     searchRegion.find(it)
                 }
                 .filter {
-                    !supportPrefs.mlb || isLimitBroken(it.region)
+                    !requireMlb || isLimitBroken(it.region)
                 }
             return matched.isNotEmpty()
                 && !requireBothNormalAndRewardMatch

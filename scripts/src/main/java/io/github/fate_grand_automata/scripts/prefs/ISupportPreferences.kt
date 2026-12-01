@@ -8,6 +8,7 @@ interface ISupportPreferences {
     val friendNames: List<String>
     val preferredServants: List<String>
     val mlb: Boolean
+    val preferMlb: Boolean get() = false
     val preferredCEs: List<String>
     val friendsOnly: Boolean
     val selectionMode: SupportSelectionModeEnum

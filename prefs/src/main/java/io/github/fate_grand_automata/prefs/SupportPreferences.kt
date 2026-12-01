@@ -14,6 +14,7 @@ internal class SupportPreferences(
         .map { it.toList() }
 
     override val mlb by prefs.mlb
+    override val preferMlb by prefs.preferMlb
 
     override val preferredCEs by prefs.preferredCEs
         .map { it.toList() }

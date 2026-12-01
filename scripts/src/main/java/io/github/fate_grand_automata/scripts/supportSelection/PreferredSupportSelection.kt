@@ -34,7 +34,16 @@ class PreferredSupportSelection @Inject constructor(
         }
     }
 
-    override fun select(): SupportSelectionResult {
+    fun mlbPriorityPass(): SupportSelectionProvider? {
+        if (!supportPrefs.preferMlb || supportPrefs.mlb || ces.isEmpty()) return null
+        return object : SupportSelectionProvider {
+            override fun select() = this@PreferredSupportSelection.select(requireMlb = true)
+        }
+    }
+
+    override fun select(): SupportSelectionResult = select(requireMlb = supportPrefs.mlb)
+
+    private fun select(requireMlb: Boolean): SupportSelectionResult {
         if (servants.isEmpty() && ces.isEmpty()) {
             throw AutoBattle.BattleExitException(AutoBattle.ExitReason.SupportSelectionPreferredNotSet)
         }
@@ -46,7 +55,7 @@ class PreferredSupportSelection @Inject constructor(
             }
 
             val matched = boundsFinder.all()
-                .firstNotNullOfOrNull { isMatch(it) }
+                .firstNotNullOfOrNull { isMatch(it, requireMlb) }
 
             if (matched != null) {
                 matched.click()
@@ -69,14 +78,14 @@ class PreferredSupportSelection @Inject constructor(
         )
     }
 
-    private fun isMatch(bounds: SupportBounds): Region? {
+    private fun isMatch(bounds: SupportBounds, requireMlb: Boolean): Region? {
         if (supportPrefs.friendsOnly && !friendChecker.isFriend(bounds)) {
             return null
         }
 
         return if (
             servantSelection.check(servants, bounds) &&
-            ceSelection.check(ces, bounds) &&
+            ceSelection.check(ces, bounds, requireMlb) &&
             (!supportPrefs.friendsOnly || friendSelection.check(friendNames, bounds))
         ) {
             bounds.region
