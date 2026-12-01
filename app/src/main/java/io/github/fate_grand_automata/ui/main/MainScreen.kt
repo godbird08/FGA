@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -246,6 +247,18 @@ private fun MainScreenContent(
     plannerConfigs: () -> List<io.github.fate_grand_automata.scripts.prefs.IBattleConfig>
 ) {
     var showPlanner by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    var displayProbeReport by remember { mutableStateOf<String?>(null) }
+    displayProbeReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = { displayProbeReport = null },
+            title = { Text("完全非表示周回の端末診断") },
+            text = { Text(report) },
+            confirmButton = {
+                TextButton(onClick = { displayProbeReport = null }) { Text("閉じる") }
+            }
+        )
+    }
     if (showPlanner) NpPlannerDialog(onDismiss = { showPlanner = false }, battleConfigs = plannerConfigs)
     Box {
         LazyColumn(
@@ -304,6 +317,21 @@ private fun MainScreenContent(
                             summary = "NP・宝具火力・編成候補のオフライン計算",
                             icon = icon(R.drawable.ic_formation),
                             onClick = { showPlanner = true }
+                        )
+
+                        HorizontalDivider()
+
+                        Preference(
+                            title = "完全非表示周回の端末診断",
+                            summary = if (overlayServiceStarted || accessibilityServiceStarted)
+                                "FGAを完全停止してから実行してください"
+                            else "仮想画面と日本版FGOの起動許可のみ照会（起動・撮影・操作なし）",
+                            enabled = !overlayServiceStarted && !accessibilityServiceStarted,
+                            onClick = {
+                                if (!ScriptRunnerService.serviceStarted.value && !TapperService.serviceStarted.value) {
+                                    displayProbeReport = BackgroundDisplayProbe.report(context)
+                                }
+                            }
                         )
 
                         HorizontalDivider()
